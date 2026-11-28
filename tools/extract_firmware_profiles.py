@@ -359,8 +359,9 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
     station_subscription = 0
     event_channel = station_operations.get("SubscribeEventChannel")
     station_events = {
-        event["name"]: {item["key"]: item["value"] for item in event["protocol"]}.get(
-            "eventId"
+        event["name"]: (
+            {item["key"]: item["value"] for item in event["protocol"]}.get("eventId"),
+            event["params"],
         )
         for event in profile.get("events", ())
         if event["family"] == "ChargingStation"
@@ -368,8 +369,8 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
     if (
         station_operations.get("InitiateNewPairing") == "2"
         and event_channel in ("1", "12")
-        and station_events.get("PairingFailed") == "1"
-        and station_events.get("PairingSuccessful") == "2"
+        and station_events.get("PairingFailed") == ("1", [])
+        and station_events.get("PairingSuccessful") == ("2", [])
     ):
         station_subscription = int(event_channel)
     serial_field = [{"name": "serial", "type": "tChargingStationTif_Serial"}]
@@ -405,6 +406,34 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
     )
     docking_pattern_stop = (
         docking_pattern and station_operations.get("StopInstallationPattern") == "35"
+    )
+    docking_status_events = int(
+        docking_pattern
+        and event_channel == "12"
+        and any(
+            item["key"] == "CHARGINGSTATION_TIF_EVENT_CHANNEL_STATUS"
+            and item["value"] == "2"
+            for item in types.get("tChargingStationTif_EventChannel", {}).get(
+                "enums", ()
+            )
+        )
+        and types.get("tDistance", {}).get("type") == "sint32"
+        and station_events.get("InstallationFailed") == ("4", [])
+        and station_events.get("InstallationSuccessful")
+        == (
+            "5",
+            [
+                {"name": name, "type": "tDistance"}
+                for name in (
+                    "dockingEntryPositionX",
+                    "dockingEntryPositionY",
+                    "towerPositionX",
+                    "towerPositionY",
+                )
+            ],
+        )
+        and station_events.get("MowerInCs")
+        == ("6", [{"name": "inChargingStation", "type": "bool"}])
     )
     reset_user_settings = 0
     if ("ResetToUserDefault", "8") in reset_operations:
@@ -607,10 +636,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         connect_pairing_code,
         pair_by_serial,
         station_link_status,
+        docking_status_events,
     )
     return (
         result
-        if any(result[:-25])
+        if any(result[:-26])
         or boundary_corridor_read >= 0
         or passage_cutting_read
         or wire_test_states
@@ -634,6 +664,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         or connect_pairing_code
         or pair_by_serial
         or station_link_status
+        or docking_status_events
         else None
     )
 

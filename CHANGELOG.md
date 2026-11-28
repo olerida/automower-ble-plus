@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.55.0
+
+- Home Assistant reads the live docking-point setup result when a compatible EPOS mower reports success, failure, or a supported cancellation over Bluetooth.
+- Physical docking status also updates from Bluetooth notifications on these models. The integration renews the subscription after reconnecting.
+
 ## v0.54.0
 
 - Compatible mowers show their charging station connection and paired serial number in the device diagnostics.

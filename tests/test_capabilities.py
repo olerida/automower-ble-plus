@@ -2958,6 +2958,90 @@ async def test_docking_pattern_checks_the_mower_then_reports_result(
 
 
 @pytest.mark.asyncio
+async def test_epos_docking_events_confirm_the_live_result_and_restore_subscription(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = FakeAutomower420()
+    coordinator.client = client
+    subscribe = Command(4692, 12)
+    state, result = Command(4692, 23), Command(4692, 24)
+    client.values.update(
+        {
+            (subscribe, b"\x02"): b"",
+            (state, b""): U32.pack(0),
+            (result, b""): U32.pack(1),
+            (Command(6170, 1), b""): b"\x01",
+            (Command(6170, 2), b""): b"\x01",
+        }
+    )
+    monkeypatch.setattr(
+        client, "main_node_version", AsyncMock(return_value="40.14_Main-App-P22_102.14")
+    )
+    connected = True
+
+    async def connect(_device):
+        nonlocal connected
+        connected = True
+        return ResponseResult.OK
+
+    async def refresh():
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+
+    monkeypatch.setattr(
+        coordinator_module.bluetooth,
+        "async_ble_device_from_address",
+        lambda *args, **kwargs: object(),
+    )
+    monkeypatch.setattr(client, "is_connected", lambda: connected)
+    monkeypatch.setattr(client, "connect", connect, raising=False)
+    monkeypatch.setattr(coordinator, "async_request_refresh", refresh)
+    try:
+        await coordinator._async_setup()
+        await refresh()
+        await coordinator.async_refresh_optional()
+        assert client.calls.count((subscribe, b"\x02")) == 1
+        assert coordinator.data["epos_installation_result"] == 1
+        coordinator._docking_installation_start_until = monotonic() + 30
+        coordinator.async_set_updated_data(
+            {**coordinator.data, "epos_docking_start_pending": 1}
+        )
+
+        coordinator._async_on_event(Event(4692, 5, b"\x00"))
+        coordinator._async_on_event(Event(4692, 6, b"\x02"))
+        assert coordinator._event_refresh_task is None
+        assert coordinator.docking_installation_active
+
+        successful = Event(4692, 5, pack("<iiii", -3500, -200, -3900, -500))
+        coordinator._async_on_event(successful)
+        coordinator._async_on_event(Event(4692, 6, b"\x01"))
+        assert coordinator._event_refresh_task is not None
+        await coordinator._event_refresh_task
+        assert coordinator.data["epos_installation_result"] == 1
+        assert not coordinator.docking_installation_active
+        assert coordinator.data["in_charging_station"] == 1
+        assert client.calls.count((subscribe, b"\x02")) == 1
+
+        client.values[result, b""] = U32.pack(2)
+        coordinator._async_on_event(successful)
+        await coordinator._event_refresh_task
+        assert coordinator.data["epos_installation_result"] == 2
+
+        connected = False
+        await refresh()
+        assert client.calls.count((subscribe, b"\x02")) == 2
+        client.values[result, b""] = U32.pack(3)
+        coordinator._async_on_event(Event(4692, 8, b""))
+        await coordinator._event_refresh_task
+        assert coordinator.data["epos_installation_result"] == 3
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("modern", [False, True])
 async def test_scan_and_pair_epos_reference_station(tmp_path, monkeypatch, modern):
     entry = _entry()

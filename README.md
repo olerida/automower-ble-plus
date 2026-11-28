@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.55** · EPOS docking setup results and dock occupancy update from Bluetooth notifications on supported firmware.
 - **v0.54** · See the charging station's connection and paired serial number on compatible mowers.
 - **v0.53** · Discover nearby charging stations before pairing on supported firmware.
 - **v0.52** · Pair a charging station by serial number on supported firmware.

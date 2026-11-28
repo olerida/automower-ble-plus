@@ -35,6 +35,10 @@ _WIRE_ASSISTANCE_AVAILABLE = Reading(Command(6170, 7), U8)
 _WIRE_ASSISTANCE_ENABLED = Reading(Command(6170, 8), U8)
 RUN_DOCKING_PATTERN = Command(4692, 21)
 STOP_DOCKING_PATTERN = Command(4692, 35)
+DOCKING_STATUS_EVENTS = Command(4692, 12)
+DOCKING_STATUS_CHANNEL = b"\x02"
+DOCKING_OCCUPANCY_EVENT = 6
+_DOCKING_RESULT_EVENTS = {4: (0, 2), 5: (2 * _STATION_POSITION.size, 1), 8: (0, 3)}
 EPOS_DOCK_METHOD_OPTIONS = ("virtual", "guide_wire")
 
 EPOS_ENUM_OPTIONS = {
@@ -119,6 +123,17 @@ def is_epos_update(event: Event) -> bool:
         and event.event_id in (0, 1, 3, 4, 5, 6, 7, 8, 12)
         and len(event.payload) == 1
     )
+
+
+def docking_result_from_event(event: Event) -> int | None:
+    """Recognize a status event and return its expected installation result."""
+    if (
+        event.family != DOCKING_STATUS_EVENTS.family
+        or (layout := _DOCKING_RESULT_EVENTS.get(event.event_id)) is None
+        or len(event.payload) != layout[0]
+    ):
+        return None
+    return layout[1]
 
 
 async def _read(client: AutomowerClient, reading: Reading) -> int | None:

@@ -76,6 +76,9 @@ from .cutting_status import (
     async_write_global_height,
 )
 from .epos import (
+    DOCKING_OCCUPANCY_EVENT,
+    DOCKING_STATUS_CHANNEL,
+    DOCKING_STATUS_EVENTS,
     EPOS_AVAILABLE,
     EPOS_CLOUD_EVENTS,
     EPOS_ENABLED,
@@ -95,6 +98,7 @@ from .epos import (
     async_read_docking_status,
     async_read_epos_status,
     async_set_dock_by_wire,
+    docking_result_from_event,
     is_epos_update,
 )
 from .faults import CONFIRM_ERROR, FAULT_READINGS
@@ -386,6 +390,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._reference_scan_task: asyncio.Task[None] | None = None
         self.reference_candidates: tuple[int, ...] = ()
         self._docking_installation_start_until = 0.0
+        self._docking_event_result: int | None = None
+        self._docking_occupancy: int | None = None
         self._station_pairing_in_progress = False
         self._reset_request_sent = False
         self._operator_logged_in = False
@@ -625,6 +631,19 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         elif event.family == CONNECT_FAMILY and is_connect_update(event):
             self._connect_refresh_pending = True
             self._async_schedule_event_refresh()
+        elif (
+            event.family == DOCKING_STATUS_EVENTS.family
+            and DOCKING_STATUS_EVENTS in self._active_subscriptions
+        ):
+            if (result := docking_result_from_event(event)) is not None:
+                self._docking_event_result = result
+                self._async_schedule_event_refresh()
+            elif event.event_id == DOCKING_OCCUPANCY_EVENT and event.payload in (
+                b"\x00",
+                b"\x01",
+            ):
+                self._docking_occupancy = event.payload[0]
+                self._async_schedule_event_refresh()
         elif is_epos_update(event):
             self._epos_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -737,6 +756,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._map_refresh_pending
             or self._connect_refresh_pending
             or self._epos_refresh_pending
+            or self._docking_event_result is not None
+            or self._docking_occupancy is not None
             or self._aim_refresh_pending
         ) and self.client.is_connected():
             # An event received during the read still needs a later snapshot.
@@ -764,6 +785,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 f"The mower returned {result.name} while connecting"
             )
         self._active_subscriptions.clear()
+        self._docking_event_result = None
+        self._docking_occupancy = None
         self._map_generation += 1
         self._map_event_payloads.clear()
         self._map_refresh_pending = bool(MAP_PREVIEW_KEYS & (self.data or {}).keys())
@@ -801,6 +824,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += CONNECT_EVENTS
         if self.data and "epos_enabled" in self.data:
             commands += (EPOS_EVENTS,)
+        if profile and profile.docking_status_events:
+            commands += (DOCKING_STATUS_EVENTS,)
         if self.data and (
             "epos_cloud_enabled" in self.data
             or "epos_origin_installation_id" in self.data
@@ -827,7 +852,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             ):
                 continue
             try:
-                await self.client.command(command)
+                if command == DOCKING_STATUS_EVENTS:
+                    await self.client.command(command, DOCKING_STATUS_CHANNEL)
+                else:
+                    await self.client.command(command)
             except CommandRejected as err:
                 if err.unsupported:
                     self._unavailable_subscriptions.add(command)
@@ -1015,10 +1043,16 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 if (
                     self.firmware_profile
                     and self.firmware_profile.docking_pattern
-                    and "epos_installation_state" in data
+                    and (
+                        "epos_installation_state" in data
+                        or self._docking_event_result is not None
+                    )
                     and self.client.is_connected()
                 ):
                     await self._async_refresh_epos_docking(data)
+                if self._docking_occupancy is not None:
+                    data["in_charging_station"] = self._docking_occupancy
+                    self._docking_occupancy = None
                 if self.firmware_profile and self.firmware_profile.station_link_status:
                     await self._async_refresh_station_link(data)
                 return data
@@ -1550,14 +1584,24 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         data.update(status)
 
     async def _async_refresh_epos_docking(self, data: MowerData) -> None:
+        expected, self._docking_event_result = self._docking_event_result, None
         try:
             status = await async_read_docking_status(self.client)
         except CommandRejected, MowerConnectionError:
             LOGGER.debug("Could not refresh the EPOS docking installation")
+            if self._docking_event_result is None:
+                self._docking_event_result = expected
         else:
-            if status.get("epos_installation_state") == 1 or status.get(
-                "epos_installation_result"
-            ) != data.get("epos_installation_result"):
+            state = status.get("epos_installation_state")
+            result = status.get("epos_installation_result")
+            if (
+                state == 1
+                or (
+                    result is not None
+                    and result != data.get("epos_installation_result")
+                )
+                or (expected is not None and state == 0 and result == expected)
+            ):
                 data.pop("epos_docking_start_pending", None)
             data.update(status)
         if monotonic() >= self._docking_installation_start_until:
@@ -3801,6 +3845,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         raise ValueError(
                             "Wait until the mower reports it is paused and retry"
                         )
+                if (
+                    profile.docking_status_events
+                    and DOCKING_STATUS_EVENTS not in self._active_subscriptions
+                ):
+                    await self._async_subscribe_events()
                 await self.client.command(RUN_DOCKING_PATTERN)
             except (CommandRejected, MowerConnectionError, ValueError) as err:
                 raise HomeAssistantError(
