@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from datetime import date, time, timedelta
 from functools import partial
+from hashlib import sha256
 from struct import error as StructError
 from time import monotonic
 from uuid import uuid4
@@ -84,11 +85,13 @@ from .epos import (
     SET_CLOUD_ORIGIN,
     SET_EPOS_ENABLED,
     STOP_DOCKING_PATTERN,
+    async_docking_point_ready,
     async_enable_epos_cloud,
     async_epos_cloud_accepts_origin_setup,
     async_epos_enabled,
     async_epos_origin_confirmed,
     async_epos_origin_settable,
+    async_read_docking_positions,
     async_read_docking_status,
     async_read_epos_status,
     async_set_dock_by_wire,
@@ -162,6 +165,7 @@ from .map_features import (
     add_map_feature,
     describe_map_features,
     has_parking_destination,
+    reconnect_docking_paths,
     remove_map_feature,
     update_map_feature_settings,
     update_map_geometry,
@@ -2839,6 +2843,20 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         site_work_areas = await async_work_areas_available(
                             self.client, allow_legacy=False
                         )
+                can_reconnect_docking_paths = False
+                if (
+                    kind is MapKind.SITE
+                    and result["available"]
+                    and checksum is not None
+                    and self.firmware_profile
+                    and self.firmware_profile.docking_pattern
+                ):
+                    with suppress(
+                        CommandRejected, MowerConnectionError, StructError, ValueError
+                    ):
+                        can_reconnect_docking_paths = await async_docking_point_ready(
+                            self.client
+                        )
             except (
                 MowerConnectionError,
                 CommandRejected,
@@ -2882,7 +2900,59 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             response["can_schedule_full_day"] = bool(
                 self.firmware_profile and self.firmware_profile.mission_schedule
             )
+        if can_reconnect_docking_paths:
+            response["can_reconnect_docking_paths"] = True
         return response
+
+    async def async_docking_reconnection(
+        self,
+        expected_checksum: str,
+        expected_installation_id: int | None,
+        kind: MapKind,
+        *,
+        expected_docking_revision: str | None = None,
+    ) -> dict:
+        """Preview or apply a new docking point and reconnect its transport paths."""
+        if (
+            kind is not MapKind.SITE
+            or not self.firmware_profile
+            or not self.firmware_profile.docking_pattern
+        ):
+            raise HomeAssistantError(
+                "This mower map does not support reconnecting docking paths"
+            )
+        async with self._async_map_revision(
+            expected_checksum, expected_installation_id
+        ) as svg:
+            if self.appdrive_active or self.docking_installation_active:
+                raise ValueError("Finish the current manoeuvre before changing the map")
+            if not await async_docking_point_ready(self.client):
+                raise ValueError("Complete the EPOS docking-point setup first")
+            tower, entry = await async_read_docking_positions(self.client)
+            revision = sha256(repr((tower, entry)).encode()).hexdigest()
+            if (
+                expected_docking_revision is not None
+                and revision != expected_docking_revision
+            ):
+                raise ValueError(
+                    "The docking point changed. Preview the new point again"
+                )
+            updated, paths = await self.hass.async_add_executor_job(
+                reconnect_docking_paths, svg, tower, entry
+            )
+            await self._async_confirm_map_installation(expected_installation_id)
+            response = {"changed": svg != updated, "updated_paths": paths}
+            if expected_docking_revision is None:
+                features = await self.hass.async_add_executor_job(
+                    describe_map_features, updated, MapKind.SITE, False
+                )
+                return {**response, "docking_revision": revision, "features": features}
+            if svg != updated:
+                response.update(
+                    await self._async_publish_map(updated, expected_checksum)
+                )
+                await self._async_confirm_map_installation(expected_installation_id)
+            return response
 
     async def async_map_preview(self, kind: MapKind) -> bytes | None:
         """Download the mower's map and render it off the event loop."""

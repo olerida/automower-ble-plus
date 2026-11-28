@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.51.0
+
+- After reinstalling an EPOS charging station, open **Automower Maps → Review docking point** to preview the new station and reconnect its transport and point-of-interest paths.
+- Saving checks that the active installation, map revision, and docking coordinates still match the preview. The mower confirms the new map over Bluetooth.
+
 ## v0.50.0
 
 - The individual starting point controls now follow the lawn coverage editor's passage mowing rule. A point following the boundary wire cannot enable systematic passage mowing.

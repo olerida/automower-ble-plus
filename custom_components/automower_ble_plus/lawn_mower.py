@@ -250,6 +250,32 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Return the named areas and paths reported in the selected map."""
         return await self.coordinator.async_read_map_features(MapKind(map_type))
 
+    async def async_get_docking_reconnection(
+        self,
+        expected_checksum: str,
+        expected_installation_id: int | None = None,
+        map_type: str = MapKind.SITE.value,
+    ) -> dict:
+        """Preview how the new docking point changes the installation map."""
+        return await self.coordinator.async_docking_reconnection(
+            expected_checksum, expected_installation_id, MapKind(map_type)
+        )
+
+    async def async_apply_docking_reconnection(
+        self,
+        expected_checksum: str,
+        expected_docking_revision: str,
+        expected_installation_id: int | None = None,
+        map_type: str = MapKind.SITE.value,
+    ) -> dict:
+        """Save the reviewed charging station and its connected paths."""
+        return await self.coordinator.async_docking_reconnection(
+            expected_checksum,
+            expected_installation_id,
+            MapKind(map_type),
+            expected_docking_revision=expected_docking_revision,
+        )
+
     async def async_edit_map_geometry(
         self,
         feature_id: str,

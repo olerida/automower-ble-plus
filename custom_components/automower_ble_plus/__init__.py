@@ -172,6 +172,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 tuple(MapKind)
             ),
         },
+        "get_docking_reconnection": map_revision,
+        "apply_docking_reconnection": {
+            **map_revision,
+            vol.Required("expected_docking_revision"): vol.Match(r"[a-f0-9]{64}\Z"),
+        },
         "edit_map_geometry": {
             **selected_feature,
             vol.Required("points"): map_points,
@@ -230,6 +235,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 "create_work_area",
                 "replace_map",
                 "edit_map_geometry",
+                "apply_docking_reconnection",
                 "set_map_feature_settings",
                 "create_map_feature",
                 "delete_map_feature",

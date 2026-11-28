@@ -1597,6 +1597,38 @@
         }
       }
     },
+    "get_docking_reconnection": {
+      "name": "Previsualizar el nuevo punto de acoplamiento",
+      "description": "Lee el nuevo punto de acoplamiento EPOS y previsualiza las rutas conectadas.",
+      "fields": {
+        "expected_checksum": {
+          "name": "Suma de comprobación",
+          "description": "Valor checksum devuelto por Leer elementos del mapa."
+        },
+        "expected_installation_id": {
+          "name": "ID de la instalación",
+          "description": "ID devuelto por Leer elementos del mapa cuando está disponible."
+        }
+      }
+    },
+    "apply_docking_reconnection": {
+      "name": "Guardar el nuevo punto de acoplamiento",
+      "description": "Guarda en el mapa la estación de carga y las rutas conectadas que has revisado.",
+      "fields": {
+        "expected_checksum": {
+          "name": "Suma de comprobación",
+          "description": "Valor checksum devuelto por Leer elementos del mapa."
+        },
+        "expected_installation_id": {
+          "name": "ID de la instalación",
+          "description": "ID devuelto por Leer elementos del mapa cuando está disponible."
+        },
+        "expected_docking_revision": {
+          "name": "Revisión esperada del punto de acoplamiento",
+          "description": "Revisión devuelta por Previsualizar el nuevo punto de acoplamiento."
+        }
+      }
+    },
     "edit_map_geometry": {
       "name": "Editar geometría del mapa",
       "description": "Cambia los vértices de un elemento editable del mapa seleccionado.",

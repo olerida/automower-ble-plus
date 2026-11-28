@@ -14,6 +14,7 @@ from PIL import Image
 from custom_components.automower_ble_plus.map_features import (
     add_map_feature,
     describe_map_features,
+    reconnect_docking_paths,
     remove_map_feature,
     update_map_feature_settings,
     update_map_geometry,
@@ -132,6 +133,25 @@ def test_zone_map_editing_targets_exclusions_and_preserves_other_shapes():
         SVG,
         "stay_out_zone",
     )
+
+
+def test_docking_reconnection_preserves_ids_and_only_changes_path_starts():
+    svg = SVG.replace(
+        "</svg>",
+        '<polyline id="station" stroke="yellow" points="0,1 10,10"/>'
+        '<polyline id="west" title="West" stroke="blue" stroke-width="3000" '
+        'points="10,10 500,500 1000,1500"/>'
+        '<polyline id="park" display="none" stroke="cyan" points="10,10 200,300"/>'
+        "</svg>",
+    )
+    updated, changed = reconnect_docking_paths(svg, (-90, -100), (50, -25))
+    assert changed == 2
+    assert updated == svg.replace("0,1 10,10", "-90,-100 50,-25").replace(
+        'points="10,10 ', 'points="50,-25 '
+    )
+    assert reconnect_docking_paths(updated, (-90, -100), (50, -25)) == (updated, 0)
+    with pytest.raises(ValueError, match="Edit the path West first"):
+        reconnect_docking_paths(svg, (0, 0), (500, 500))
 
 
 @pytest.mark.parametrize(

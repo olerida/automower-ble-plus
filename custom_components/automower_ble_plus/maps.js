@@ -52,6 +52,9 @@ const COPY = {
     canvas: "Map of the mower installation", draw: "Click to add a point or drag a point to move it.",
     active: "Mower position", pick: "Select a feature on the map or in the list.",
     deleteTitle: "Delete this feature?", deleteArea: "Linked mowing missions will also be removed.",
+    reviewDocking: "Review docking point", dockingPreview: "New docking point",
+    dockingReview: "Paths to update: {count}. Check that the new segments are clear before saving.",
+    dockingUnchanged: "The map already uses the new docking point.",
     work_area: "Work area", stay_out_zone: "Stay-out zone", rewilding_zone: "Rewilding zone",
     island: "Island", transport_area: "Transport area", transport_path: "Transport path",
     poi_path: "Point-of-interest path", charging_station: "Charging station", unknown: "Map feature",
@@ -97,6 +100,9 @@ const COPY = {
     active: "Posición del cortacésped", pick: "Selecciona un elemento en el plano o en la lista.",
     deleteTitle: "¿Eliminar este elemento?",
     deleteArea: "También se eliminarán las misiones de corte vinculadas.",
+    reviewDocking: "Revisar punto de acoplamiento", dockingPreview: "Nuevo punto de acoplamiento",
+    dockingReview: "Rutas que se actualizarán: {count}. Comprueba que los nuevos tramos estén despejados antes de guardar.",
+    dockingUnchanged: "El mapa ya usa el nuevo punto de acoplamiento.",
     work_area: "Área de trabajo", stay_out_zone: "Zona de exclusión",
     rewilding_zone: "Zona de renaturalización", island: "Isla", transport_area: "Área de paso",
     transport_path: "Ruta de paso", poi_path: "Ruta al punto de interés",
@@ -151,6 +157,7 @@ class AutomowerMaps extends HTMLElement {
     this.background = [];
     this.selected = null;
     this.draft = null;
+    this.dockingPreview = null;
     this.busy = false;
     this.zoom = 1;
     this.center = { x_mm: 0, y_mm: 0 };
@@ -205,7 +212,8 @@ class AutomowerMaps extends HTMLElement {
         #features-list button[aria-pressed="true"] { background: color-mix(in srgb, var(--surface) 85%, var(--accent)); }
         #selected-title { overflow-wrap: anywhere; }
         #selected-actions, #draft { display: grid; gap: 0.65rem; }
-        #add { margin-top: 0.65rem; }
+        #add, #review-docking { margin-top: 0.65rem; }
+        #docking-preview { display: grid; gap: 0.65rem; }
         #editor-note, #selection-hint { color: var(--muted); font-size: 0.82rem; }
         #points { display: grid; gap: 0.28rem; max-height: 12rem; overflow: auto; }
         .point { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.24rem; align-items: center; }
@@ -269,6 +277,15 @@ class AutomowerMaps extends HTMLElement {
               </div>
               <p id="selection-hint"></p>
               <button type="button" id="add" class="primary" data-text="add"></button>
+              <button type="button" id="review-docking" data-text="reviewDocking"></button>
+            </section>
+            <section id="docking-preview" hidden>
+              <h2 data-text="dockingPreview"></h2>
+              <p id="docking-review"></p>
+              <div class="actions">
+                <button type="button" id="cancel-docking" data-text="cancel"></button>
+                <button type="button" id="save-docking" class="primary" data-text="save"></button>
+              </div>
             </section>
             <form id="draft" hidden>
               <h2 id="editor-title"></h2>
@@ -361,6 +378,14 @@ class AutomowerMaps extends HTMLElement {
       ui[mode].addEventListener("click", () => this._begin(mode));
     }
     ui.cancel.addEventListener("click", () => this._closeDraft());
+    ui["review-docking"].addEventListener("click", () => this._previewDocking());
+    ui["cancel-docking"].addEventListener("click", () => this._cancelDockingPreview());
+    ui["save-docking"].addEventListener("click", () => {
+      if (!this.dockingPreview) return;
+      this._write("apply_docking_reconnection", {
+        expected_docking_revision: this.dockingPreview.revision,
+      });
+    });
     ui.draft.addEventListener("submit", event => { event.preventDefault(); this._save(); });
     ui.type.addEventListener("change", () => {
       this.draft.type = ui.type.value;
@@ -465,6 +490,7 @@ class AutomowerMaps extends HTMLElement {
     const sequence = this.sequence;
     this.busy = false;
     this._closeDraft();
+    this.dockingPreview = null;
     this.mower = null;
     this.ui.toolbar.hidden = true;
     this.ui.workspace.hidden = true;
@@ -520,6 +546,7 @@ class AutomowerMaps extends HTMLElement {
     if (!this.mower || !kind || this.busy) return;
     const sequence = ++this.sequence;
     this._closeDraft();
+    this.dockingPreview = null;
     this.busy = true;
     this.map = null;
     this.selected = null;
@@ -590,7 +617,7 @@ class AutomowerMaps extends HTMLElement {
   }
 
   _select(feature) {
-    if (this.busy || this.draft) return;
+    if (this.busy || this.draft || this.dockingPreview) return;
     this.selected = feature;
     this._listFeatures();
     this._renderActions();
@@ -599,8 +626,17 @@ class AutomowerMaps extends HTMLElement {
 
   _renderActions() {
     const ui = this.ui;
-    for (const key of ["mowers", "maps", "reload"]) ui[key].disabled = this.busy || Boolean(this.draft);
-    ui["feature-view"].hidden = Boolean(this.draft);
+    const editing = Boolean(this.draft || this.dockingPreview);
+    for (const key of ["mowers", "maps", "reload"]) ui[key].disabled = this.busy || editing;
+    ui["feature-view"].hidden = editing;
+    ui["review-docking"].hidden = !this.map?.can_reconnect_docking_paths;
+    ui["review-docking"].disabled = this.busy;
+    ui["docking-preview"].hidden = !this.dockingPreview;
+    if (this.dockingPreview) {
+      ui["docking-review"].textContent = this.copy.dockingReview.replace("{count}", this.dockingPreview.paths);
+      ui["save-docking"].disabled = this.busy;
+      ui["cancel-docking"].disabled = this.busy;
+    }
     ui["selected-actions"].hidden = !this.selected;
     ui["selected-title"].textContent = this.selected?.name || this.copy[this.selected?.type] || "";
     ui.add.hidden = !this.map?.can_create || !this.map?.creatable_types?.length;
@@ -790,6 +826,48 @@ class AutomowerMaps extends HTMLElement {
         this._renderActions();
       }
     }
+  }
+
+  async _previewDocking() {
+    if (this.busy || this.draft || !this.map?.can_reconnect_docking_paths) return;
+    const sequence = this.sequence;
+    this.busy = true;
+    this._status(this.copy.loading);
+    this._renderActions();
+    try {
+      const plan = await this._action("get_docking_reconnection", this._mapRevision());
+      if (!this.isConnected || sequence !== this.sequence) return;
+      if (plan.changed) {
+        this.dockingPreview = { revision: plan.docking_revision, paths: plan.updated_paths,
+          original: this.features, selected: this.selected };
+        this.features = plan.features;
+        this.selected = null;
+        this._fit();
+      }
+      this._status(plan.changed ? "" : this.copy.dockingUnchanged);
+    } catch (error) {
+      if (this.isConnected && sequence === this.sequence) {
+        this._status(error.message || this.copy.failed, true);
+      }
+    } finally {
+      if (this.isConnected && sequence === this.sequence) {
+        this.busy = false;
+        this._renderActions();
+        this._draw();
+      }
+    }
+  }
+
+  _cancelDockingPreview() {
+    if (this.busy || !this.dockingPreview) return;
+    this.features = this.dockingPreview.original;
+    this.selected = this.dockingPreview.selected;
+    this.dockingPreview = null;
+    this._status("");
+    this._fit();
+    this._listFeatures();
+    this._renderActions();
+    this._draw();
   }
 
   _mapRevision() {
@@ -1057,7 +1135,7 @@ class AutomowerMaps extends HTMLElement {
   }
 
   _pointerDown(event) {
-    if (this.busy || !this.view || event.button !== 0) return;
+    if (this.busy || this.dockingPreview || !this.view || event.button !== 0) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
     if (this.draft?.mode === "settings") return;

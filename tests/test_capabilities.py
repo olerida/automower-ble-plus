@@ -46,6 +46,7 @@ from custom_components.automower_ble_plus import (
     config_flow,
     device_tracker,
     diagnostics,
+    lawn_mower,
     maps_panel,
     mower_clock,
     number,
@@ -2365,6 +2366,132 @@ async def test_appdrive_panel_permissions_and_websocket_disconnect(tmp_path):
     )
     coordinator.async_set_updated_data({})
     assert not frontend.async_panel_exists(hass, "automower-appdrive")
+
+
+@pytest.mark.asyncio
+async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = FakeAutomower420()
+    coordinator.client = client
+    monkeypatch.setattr(
+        client, "main_node_version", AsyncMock(return_value="40.14_Main-App-P22_102.14")
+    )
+    raw_map, upload, set_checksum = (
+        Command(5786, 7),
+        Command(5786, 11),
+        Command(5578, 24),
+    )
+    site = Command(5900, 12)
+    docking_entry = Command(4692, 20)
+    pattern_result = Command(4692, 24)
+    original = (
+        b'<svg><polyline id="passage" stroke="blue" stroke-width="3000" '
+        b'points="0,0 600,1200 3000,4000"/>'
+        b'<polyline id="station" stroke="yellow" points="-500,0 0,0"/></svg>'
+    )
+    checksum = md5(original, usedforsecurity=False).digest()
+    active_map = gzip.compress(original)
+    pending_map = None
+    writes = []
+    client.values.update(
+        {
+            (site, b""): U32.pack(3),
+            (Command(5900, 17), b""): b"\x01",
+            (Command(5578, 0), b""): b"\x01",
+            (Command(5578, 40), b""): b"\x01",
+            (Command(5786, 13), b""): U32.pack(1024),
+            (Command(6170, 1), b""): b"\x01",
+            (Command(6170, 2), b""): b"\x01",
+            (Command(4692, 23), b""): U32.pack(0),
+            (pattern_result, b""): U32.pack(1),
+            (Command(4692, 19), b""): pack("<ii", -3900, -500),
+            (docking_entry, b""): pack("<ii", -3500, -200),
+        }
+    )
+    send = client.command
+
+    async def command(operation, payload=b""):
+        nonlocal pending_map, active_map, checksum
+        if operation == Command(5578, 23):
+            return checksum
+        if operation == raw_map:
+            assert unpack_from("<HH", payload) == (5578, 100)
+            length = len(active_map)
+            return pack("<IIBI", crc32(active_map), length, 1, length) + active_map
+        if operation == upload:
+            assert unpack_from("<HH", payload) == (5578, 100)
+            last, length = unpack_from("<BI", payload, 16)
+            pending_map = payload[21:]
+            assert last == 1 and length == len(pending_map)
+            writes.append(operation)
+            return b""
+        if operation == set_checksum:
+            assert (
+                payload
+                == md5(gzip.decompress(pending_map), usedforsecurity=False).digest()
+            )
+            checksum, active_map = payload, pending_map
+            writes.append(operation)
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        entity = lawn_mower.AutomowerEntity(coordinator, "mower")
+        current = await entity.async_get_map_features("site")
+        assert current["can_reconnect_docking_paths"]
+        assert current["installation_id"] == 3
+        original_checksum = current["checksum"]
+        plan = await entity.async_get_docking_reconnection(original_checksum, 3)
+        assert plan["changed"] and plan["updated_paths"] == 1
+        assert plan["features"][0]["points"][0] == {"x_mm": -3500, "y_mm": -200}
+        assert not writes
+
+        async def apply():
+            return await entity.async_apply_docking_reconnection(
+                original_checksum, plan["docking_revision"], 3
+            )
+
+        client.values[docking_entry, b""] = pack("<ii", -3400, -200)
+        with pytest.raises(HomeAssistantError, match="docking point changed"):
+            await apply()
+        client.values[docking_entry, b""] = pack("<ii", -3500, -200)
+        client.values[site, b""] = U32.pack(5)
+        with pytest.raises(HomeAssistantError, match="current installation ID"):
+            await apply()
+        client.values[site, b""] = U32.pack(3)
+        client.values[pattern_result, b""] = U32.pack(2)
+        with pytest.raises(HomeAssistantError, match="Complete the EPOS docking"):
+            await apply()
+        assert not writes
+        client.values[pattern_result, b""] = U32.pack(1)
+        applied = await apply()
+        assert applied["checksum"] != original_checksum
+        assert writes == [upload, set_checksum]
+        assert gzip.decompress(active_map) == original.replace(
+            b'points="0,0 ', b'points="-3500,-200 '
+        ).replace(b'points="-500,0 0,0"', b'points="-3900,-500 -3500,-200"')
+        unchanged = await entity.async_get_docking_reconnection(applied["checksum"], 3)
+        assert not unchanged["changed"]
+        with pytest.raises(HomeAssistantError, match="active map changed"):
+            await apply()
+        assert writes == [upload, set_checksum]
+        coordinator.firmware_profile = get_firmware_profile(
+            (5, 0), "App-G3_devicetype-5.0"
+        )
+        legacy = await entity.async_get_map_features("site")
+        assert "can_reconnect_docking_paths" not in legacy
+        with pytest.raises(HomeAssistantError, match="does not support reconnecting"):
+            await apply()
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
 
 
 @pytest.mark.asyncio

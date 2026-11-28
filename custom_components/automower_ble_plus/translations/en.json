@@ -1597,6 +1597,38 @@
         }
       }
     },
+    "get_docking_reconnection": {
+      "name": "Preview the new docking point",
+      "description": "Read the new EPOS docking point and preview the connected paths.",
+      "fields": {
+        "expected_checksum": {
+          "name": "Expected checksum",
+          "description": "Checksum returned by Read map features."
+        },
+        "expected_installation_id": {
+          "name": "Expected installation ID",
+          "description": "Installation ID returned by Read map features when available."
+        }
+      }
+    },
+    "apply_docking_reconnection": {
+      "name": "Save the new docking point",
+      "description": "Save the reviewed charging station and connected paths to the map.",
+      "fields": {
+        "expected_checksum": {
+          "name": "Expected checksum",
+          "description": "Checksum returned by Read map features."
+        },
+        "expected_installation_id": {
+          "name": "Expected installation ID",
+          "description": "Installation ID returned by Read map features when available."
+        },
+        "expected_docking_revision": {
+          "name": "Expected docking point revision",
+          "description": "Revision returned by Preview the new docking point."
+        }
+      }
+    },
     "edit_map_geometry": {
       "name": "Edit map geometry",
       "description": "Change the vertices of an editable feature in the selected map.",

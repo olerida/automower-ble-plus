@@ -1,6 +1,7 @@
 """Read Automower map features and edit active site geometry by ID."""
 
 from itertools import pairwise
+from uuid import uuid4
 from xml.dom import minidom
 from xml.etree.ElementTree import Element
 
@@ -196,6 +197,53 @@ def update_map_geometry(
     if points == _points(shape):
         return svg
     return _set_feature_attributes(raw, feature_id, {"points": encoded})
+
+
+def reconnect_docking_paths(svg: str, tower: Point, entry: Point) -> tuple[str, int]:
+    """Move the station and the start of each transport or point-of-interest path."""
+    raw, root = parse_map_svg(svg)
+    station_points = [{"x_mm": x, "y_mm": y} for x, y in (tower, entry)]
+    station_coordinates = _encode_points(station_points, polygon=False)
+    station_id = None
+    changes = {}
+    updated_paths = 0
+    for shape in root:
+        shape_id = shape.attrib["id"]
+        kind = _feature_type(shape, MapKind.SITE)
+        if kind == "charging_station":
+            if station_id is not None:
+                raise ValueError("The map contains multiple charging stations")
+            station_id = shape_id
+            if _points(shape) != station_points:
+                changes[shape_id] = station_coordinates
+        elif kind in _PATH_WIDTH_TYPES:
+            points = _points(shape)
+            if points[0] != station_points[1]:
+                points[0] = station_points[1]
+                try:
+                    changes[shape_id] = _encode_points(points, polygon=False)
+                except ValueError as err:
+                    name = shape.get("title") or shape_id
+                    raise ValueError(f"Edit the path {name} first: {err}") from err
+                updated_paths += 1
+    if not changes and station_id is not None:
+        return svg, 0
+    with minidom.parseString(raw) as document:
+        base = document.documentElement
+        for node in base.childNodes:
+            if (
+                node.nodeType == node.ELEMENT_NODE
+                and (coordinates := changes.get(node.getAttribute("id"))) is not None
+            ):
+                node.setAttribute("points", coordinates)
+        if station_id is None:
+            tag = f"{base.prefix}:polyline" if base.prefix else "polyline"
+            node = document.createElementNS(base.namespaceURI, tag)
+            node.setAttribute("id", str(uuid4()))
+            node.setAttribute("stroke", "yellow")
+            node.setAttribute("points", station_coordinates)
+            base.appendChild(node)
+        return base.toxml(), updated_paths
 
 
 def _encode_points(points: list[dict[str, int]], *, polygon: bool) -> str:

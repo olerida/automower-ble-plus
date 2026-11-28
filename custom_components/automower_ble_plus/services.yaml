@@ -512,6 +512,42 @@ get_map_features:
             - site
             - generated
             - zones
+get_docking_reconnection:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+  fields:
+    expected_checksum:
+      required: true
+      selector:
+        text:
+    expected_installation_id:
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
+apply_docking_reconnection:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+  fields:
+    expected_checksum:
+      required: true
+      selector:
+        text:
+    expected_installation_id:
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
+    expected_docking_revision:
+      required: true
+      selector:
+        text:
 edit_map_geometry:
   target:
     entity:

@@ -28,6 +28,9 @@ _LOCAL_COORDINATES = Struct("<iii")
 _DOCK_BY_WIRE_AVAILABLE = Reading(Command(6170, 10), U8)
 _DOCK_BY_WIRE_ENABLED = Reading(Command(6170, 11), U8)
 _SET_DOCK_BY_WIRE = Command(6170, 12)
+_TOWER_POSITION = Command(4692, 19)
+_DOCKING_ENTRY_POSITION = Command(4692, 20)
+_STATION_POSITION = Struct("<ii")
 _WIRE_ASSISTANCE_AVAILABLE = Reading(Command(6170, 7), U8)
 _WIRE_ASSISTANCE_ENABLED = Reading(Command(6170, 8), U8)
 RUN_DOCKING_PATTERN = Command(4692, 21)
@@ -207,6 +210,26 @@ async def async_read_docking_status(
         if value is not None and 0 <= value < len(EPOS_ENUM_OPTIONS[key]):
             data[key] = value
     return data
+
+
+async def async_read_docking_positions(
+    client: AutomowerClient,
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Read the tower and docking entry in the installation's local frame."""
+    tower = _STATION_POSITION.unpack(await client.command(_TOWER_POSITION))
+    entry = _STATION_POSITION.unpack(await client.command(_DOCKING_ENTRY_POSITION))
+    if tower == entry:
+        raise ValueError("The mower did not report a distinct docking entry")
+    return tower, entry
+
+
+async def async_docking_point_ready(client: AutomowerClient) -> bool:
+    """Whether the mower confirmed a successful docking-point setup."""
+    status = await async_read_docking_status(client, check_epos=True)
+    return (
+        status.get("epos_installation_state") == 0
+        and status.get("epos_installation_result") == 1
+    )
 
 
 async def async_read_epos_status(
