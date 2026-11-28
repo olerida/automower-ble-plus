@@ -2,6 +2,8 @@
 
 REA identified the reference APK as `com.husqvarna.automowerconnect` 2026.7.0, with SHA-256 `dbc6c755c4ea524abfa1c3ac25948a895933bc7f5b2ce0e2ac586108892960d1`. The manifest and class inspections produced evidence `ev_95a99a5154c95933c549a9b103c4c3ffa00c5f8ffabd903a2cfa4203339555fd` and `ev_e6c4960c7434a87da56e9d4a6d56417986dc0ff674b1065bbf9cde851f0105c1`.
 
+The built-in Husqvarna Automower BLE integration in Home Assistant 2026.11.3 exposes mower activity, start, pause, dock and battery level. Automower BLE Plus uses the same AutoMower-BLE library for pairing and adds the configuration, calendar and diagnostics features listed below through local HCP commands. [Built-in integration source](https://github.com/home-assistant/core/tree/2026.11.3/homeassistant/components/husqvarna_automower_ble)
+
 The HCP encoder uses 16-bit little-endian family and operation IDs. The decoder distinguishes responses, results and events. See `ev_a272e5e1e99ea0f3e60b0dc3dc4c37157e76cf627daddcc941358d963ff8d02a`, `ev_a8b55ed61cbccfe4e89b1460a04993175b393645c837f88c580b3c4c4bf164f7` and `ev_0961234204dc1b9d4fad078821ea783c8a5d75403480542e2625f3e1f416986f`.
 
 The APK contains 166 TIF files for firmware variants. An operation name in a TIF file identifies a protocol capability. Whether the operation works also depends on the app's execution path, the model, the accessories and the mower's response. For example, `MowerCapabilities` sets model-specific limits and availability (`ev_3765da7b80a105739073277d6fc811659b28727ba9bfb0fe23172a1222095dfd`).
