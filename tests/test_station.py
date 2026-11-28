@@ -1,13 +1,17 @@
 """Check wire diagnostics and station pairing guards."""
 
 from struct import pack
+from time import monotonic
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, call
 
 import pytest
+from homeassistant.components import bluetooth
 
 from custom_components.automower_ble_plus.station import (
     async_get_loop_signals,
     async_pair_charging_station,
+    async_scan_charging_stations,
 )
 from custom_components.automower_ble_plus.transport import CommandRejected
 from custom_components.automower_ble_plus.wire import Command
@@ -55,3 +59,48 @@ async def test_station_pairing_requires_mower_in_station_even_if_activity_is_par
         await async_pair_charging_station(client, 12)
     client.command.assert_awaited_once_with(Command(4692, 27))
     client.command_and_wait_for_event.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_station_scan_filters_by_uuid_manufacturer_device_type_and_age(
+    monkeypatch,
+):
+    uuid = "98bd0001-0b0e-421a-84e5-ddbf75dc6de4"
+    now = monotonic()
+    good = b"\x05\x04" + pack("<I", 4200000123) + b"\x02\x05\x01\x02\x06\x0c"
+
+    async def process(hass, on_advertisement, matcher, mode, timeout):
+        assert matcher == {
+            "service_uuid": uuid,
+            "manufacturer_id": 0x0426,
+            "connectable": False,
+        }
+        assert mode is bluetooth.BluetoothScanningMode.ACTIVE and timeout == 10
+        for uuids, manufacturer_data, timestamp in (
+            ((uuid,), {0x0426: good}, now),
+            ((uuid,), {0x0426: good + b"\0"}, now),
+            ((uuid,), {0x0426: good[:-1]}, now),
+            ((uuid,), {0x0426: good[:-1] + b"\x01"}, now),
+            (
+                (uuid,),
+                {0x0426: b"\x05\x04" + pack("<I", 9) + b"\x02\x06\x0c"},
+                now - 31,
+            ),
+            ((uuid,), {0x0026: good}, now),
+            ((), {0x0426: good}, now),
+            ((uuid,), {0x0426: good + b"\x02\x06\x0c"}, now),
+        ):
+            assert (
+                on_advertisement(
+                    SimpleNamespace(
+                        service_uuids=uuids,
+                        manufacturer_data=manufacturer_data,
+                        time=timestamp,
+                    )
+                )
+                is False
+            )
+        raise TimeoutError
+
+    monkeypatch.setattr(bluetooth, "async_process_advertisements", process)
+    assert await async_scan_charging_stations(object()) == (4200000123,)

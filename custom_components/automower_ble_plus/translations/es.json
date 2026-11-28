@@ -35,7 +35,8 @@
       "already_configured": "Este cortacésped ya está configurado.",
       "already_in_progress": "Este cortacésped ya se está configurando.",
       "core_entry_enabled": "Deshabilita la entrada de Husqvarna Automower BLE de este cortacésped y vuelve a intentarlo.",
-      "reauth_successful": "El PIN se ha actualizado."
+      "reauth_successful": "El PIN se ha actualizado.",
+      "charging_station_discovered": "Este dispositivo Bluetooth es una base de carga. Emparéjala desde la configuración del cortacésped."
     }
   },
   "options": {
@@ -52,7 +53,7 @@
           "regenerate_aim_map": "Volver a generar el mapa AIM",
           "setup_epos_origin": "Configurar origen EPOS de Husqvarna Cloud",
           "change_epos_boundary": "Cambiar tipo de perímetro",
-          "pair_station_by_serial": "Emparejar base por número de serie"
+          "station_pairing": "Emparejar base de carga"
         }
       },
       "lawn_coverage": {
@@ -199,6 +200,28 @@
         "data": {
           "station_serial": "Número de serie de la base de carga"
         }
+      },
+      "station_pairing": {
+        "title": "Emparejar base de carga",
+        "menu_options": {
+          "find_charging_station": "Buscar bases cercanas",
+          "pair_station_by_serial": "Introducir número de serie"
+        }
+      },
+      "choose_charging_station": {
+        "title": "Seleccionar base de carga",
+        "description": "Elige el número de serie impreso en la base donde está {name}. El emparejamiento sustituye al de la base actual.",
+        "data": {
+          "station_serial": "Número de serie de la base de carga"
+        }
+      },
+      "station_scan_empty": {
+        "title": "No se encontraron bases",
+        "description": "Comprueba que la base esté encendida y al alcance de Bluetooth. Busca de nuevo o introduce el número de serie.",
+        "menu_options": {
+          "find_charging_station": "Buscar bases cercanas",
+          "pair_station_by_serial": "Introducir número de serie"
+        }
       }
     },
     "progress": {
@@ -206,7 +229,8 @@
       "wifi_scanning": "El cortacésped está buscando redes Wi-Fi cercanas.",
       "wifi_joining": "El cortacésped está conectándose a la red Wi-Fi seleccionada.",
       "epos_origin_waiting": "Esperando a que el cortacésped pueda registrar y validar el origen EPOS.",
-      "station_pairing_waiting": "Esperando a que el cortacésped confirme la base de carga por Bluetooth."
+      "station_pairing_waiting": "Esperando a que el cortacésped confirme la base de carga por Bluetooth.",
+      "station_scan_waiting": "Buscando bases de carga por Bluetooth."
     },
     "error": {
       "lawn_coverage_changed": "Han cambiado los puntos de inicio o la instalación activa. Revisa los ajustes actualizados antes de guardar.",
@@ -270,7 +294,8 @@
       "wifi_forget_failed": "El cortacésped no ha confirmado que haya eliminado la red guardada.",
       "station_serial_pairing_unavailable": "Este cortacésped no admite el emparejamiento de la base por número de serie.",
       "station_serial_paired": "El cortacésped ha confirmado el emparejamiento con la base seleccionada.",
-      "station_serial_pairing_unconfirmed": "Home Assistant no ha podido confirmar el emparejamiento. Comprueba que el cortacésped esté en la base y que el número de serie coincida con la etiqueta."
+      "station_serial_pairing_unconfirmed": "Home Assistant no ha podido confirmar el emparejamiento. Comprueba que el cortacésped esté en la base y que el número de serie coincida con la etiqueta.",
+      "station_scan_failed": "Home Assistant no ha podido completar la búsqueda por Bluetooth."
     }
   },
   "entity": {

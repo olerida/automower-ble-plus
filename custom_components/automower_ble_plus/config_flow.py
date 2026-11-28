@@ -31,6 +31,7 @@ from .lawn_coverage import (
     LawnCoverageSnapshot,
     active_proportion,
 )
+from .station import async_scan_charging_stations, charging_station_advertised_serial
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 from .wifi import WifiNetwork, encode_wifi_password
 
@@ -84,6 +85,8 @@ class AutomowerConfigFlow(ConfigFlow, domain=DOMAIN):
         self, discovery_info: bluetooth.BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Ask for credentials for a discovered mower."""
+        if charging_station_advertised_serial(discovery_info) is not None:
+            return self.async_abort(reason="charging_station_discovered")
         self.address = discovery_info.address.upper()
         await self.async_set_unique_id(self.address)
         self._abort_if_unique_id_configured()
@@ -201,6 +204,8 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         self._epos_boundary_context: tuple[int, int | None] | None = None
         self._connect_pairing_task: asyncio.Task[str] | None = None
         self._station_pairing_task: asyncio.Task[None] | None = None
+        self._station_scan_task: asyncio.Task[tuple[int, ...]] | None = None
+        self._nearby_station_serials: tuple[int, ...] = ()
         self._lawn_coverage_snapshot: LawnCoverageSnapshot | None = None
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
@@ -214,7 +219,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             for step, supported in (
                 ("wifi", coordinator.can_configure_wifi),
                 ("lawn_coverage", coordinator.can_edit_lawn_coverage),
-                ("pair_station_by_serial", coordinator.can_pair_station_by_serial),
+                ("station_pairing", coordinator.can_pair_station_by_serial),
                 ("reset", coordinator.can_reset_user_settings),
                 ("change_pin", coordinator.can_change_pin),
                 (
@@ -630,15 +635,90 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             description_placeholders={"name": entry.title},
         )
 
+    @property
+    def _station_pairing_available(self) -> bool:
+        entry = self.config_entry
+        return (
+            entry.state is ConfigEntryState.LOADED
+            and entry.runtime_data.can_pair_station_by_serial
+        )
+
+    async def async_step_station_pairing(self, user_input=None) -> ConfigFlowResult:
+        """Offer Bluetooth discovery and manual entry for station pairing."""
+        if not self._station_pairing_available:
+            return self.async_abort(reason="station_serial_pairing_unavailable")
+        return self.async_show_menu(
+            step_id="station_pairing",
+            menu_options=["find_charging_station", "pair_station_by_serial"],
+        )
+
+    async def async_step_find_charging_station(
+        self, user_input=None
+    ) -> ConfigFlowResult:
+        """Listen for stations through Home Assistant's Bluetooth integration."""
+        if not self._station_pairing_available:
+            return self.async_abort(reason="station_serial_pairing_unavailable")
+        if self._station_scan_task is None:
+            self._station_scan_task = self.config_entry.async_create_background_task(
+                self.hass,
+                async_scan_charging_stations(self.hass),
+                "discover Automower charging stations",
+            )
+        if not self._station_scan_task.done():
+            return self.async_show_progress(
+                step_id="find_charging_station",
+                progress_action="station_scan_waiting",
+                progress_task=self._station_scan_task,
+            )
+        return self.async_show_progress_done(next_step_id="choose_charging_station")
+
+    async def async_step_choose_charging_station(
+        self, user_input=None
+    ) -> ConfigFlowResult:
+        """Pair with the chosen station after the user reviews its serial number."""
+        if not self._station_pairing_available:
+            return self.async_abort(reason="station_serial_pairing_unavailable")
+        if self._station_scan_task is not None:
+            task, self._station_scan_task = self._station_scan_task, None
+            try:
+                self._nearby_station_serials = task.result()
+            except HomeAssistantError, asyncio.CancelledError:
+                return self.async_abort(reason="station_scan_failed")
+        if not self._nearby_station_serials:
+            return await self.async_step_station_scan_empty()
+        if user_input is not None:
+            return await self._async_request_station_pairing(
+                int(user_input["station_serial"])
+            )
+        return self.async_show_form(
+            step_id="choose_charging_station",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("station_serial"): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                str(serial) for serial in self._nearby_station_serials
+                            ],
+                        )
+                    )
+                }
+            ),
+            description_placeholders={"name": self.config_entry.title},
+        )
+
+    async def async_step_station_scan_empty(self, user_input=None) -> ConfigFlowResult:
+        """Offer a rescan or manual entry when no station was received."""
+        return self.async_show_menu(
+            step_id="station_scan_empty",
+            menu_options=["find_charging_station", "pair_station_by_serial"],
+        )
+
     async def async_step_pair_station_by_serial(
         self, user_input=None
     ) -> ConfigFlowResult:
         """Pair a docked mower with the charging station named on its label."""
         entry = self.config_entry
-        if (
-            entry.state is not ConfigEntryState.LOADED
-            or not entry.runtime_data.can_pair_station_by_serial
-        ):
+        if not self._station_pairing_available:
             return self.async_abort(reason="station_serial_pairing_unavailable")
         errors = {}
         if user_input is not None:
@@ -649,12 +729,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             ):
                 errors["station_serial"] = "invalid_station_serial"
             else:
-                self._station_pairing_task = entry.async_create_background_task(
-                    self.hass,
-                    entry.runtime_data.async_pair_station(int(serial)),
-                    "pair the Automower charging station by serial",
-                )
-                return await self.async_step_station_pairing_progress()
+                return await self._async_request_station_pairing(int(serial))
         return self.async_show_form(
             step_id="pair_station_by_serial",
             data_schema=vol.Schema(
@@ -663,6 +738,15 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             errors=errors,
             description_placeholders={"name": entry.title},
         )
+
+    async def _async_request_station_pairing(self, serial: int) -> ConfigFlowResult:
+        entry = self.config_entry
+        self._station_pairing_task = entry.async_create_background_task(
+            self.hass,
+            entry.runtime_data.async_pair_station(serial),
+            "pair the Automower charging station by serial",
+        )
+        return await self.async_step_station_pairing_progress()
 
     async def async_step_station_pairing_progress(
         self, user_input=None

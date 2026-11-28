@@ -1,8 +1,12 @@
-"""Read the physical loop installation from the mower over BLE."""
+"""Discover charging stations, pair them, and read wire signals over BLE."""
 
+from contextlib import suppress
 from struct import Struct
+from time import monotonic
 
 from automower_ble.protocol import MowerActivity
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant, callback
 
 from .features import GET_ACTIVITY, U8, U32
 from .transport import AutomowerClient, CommandRejected
@@ -22,6 +26,67 @@ _GET_CHARGING_STATION_SERIAL = Command(_CHARGING_STATION, 17)
 _PAIRING_CHANNEL = b"\x01"
 _PAIRING_FAILED = 1
 _PAIRING_SUCCESS = 2
+_AUTOMOWER_UUID = "98bd0001-0b0e-421a-84e5-ddbf75dc6de4"
+_HUSQVARNA_MANUFACTURER = 0x0426
+_CHARGING_STATION_TYPE = b"\x0c"
+_SCAN_SECONDS = 10
+_MAX_ADVERTISEMENT_AGE = 15
+
+
+def charging_station_advertised_serial(
+    service_info: bluetooth.BluetoothServiceInfoBleak,
+) -> int | None:
+    """Read the charging station's serial from a Husqvarna advertisement."""
+    if _AUTOMOWER_UUID not in service_info.service_uuids:
+        return None
+    payload = service_info.manufacturer_data.get(_HUSQVARNA_MANUFACTURER, b"")
+    fields = {}
+    offset = 0
+    while offset < len(payload):
+        length = payload[offset]
+        end = offset + length + 1
+        if end > len(payload):
+            return None
+        if length:
+            tag = payload[offset + 1]
+            if tag in (4, 6):
+                if tag in fields:
+                    return None
+                fields[tag] = payload[offset + 2 : end]
+        offset = end
+    serial = fields.get(4, b"")
+    if fields.get(6) != _CHARGING_STATION_TYPE or len(serial) != U32.size:
+        return None
+    return U32.unpack(serial)[0] or None
+
+
+async def async_scan_charging_stations(hass: HomeAssistant) -> tuple[int, ...]:
+    """Collect nearby charging station serial numbers from Home Assistant Bluetooth."""
+    stations = set()
+    oldest = monotonic() - _MAX_ADVERTISEMENT_AGE
+
+    @callback
+    def _async_collect(service_info: bluetooth.BluetoothServiceInfoBleak) -> bool:
+        if (
+            service_info.time >= oldest
+            and (serial := charging_station_advertised_serial(service_info)) is not None
+        ):
+            stations.add(serial)
+        return False
+
+    with suppress(TimeoutError):
+        await bluetooth.async_process_advertisements(
+            hass,
+            _async_collect,
+            {
+                "service_uuid": _AUTOMOWER_UUID,
+                "manufacturer_id": _HUSQVARNA_MANUFACTURER,
+                "connectable": False,
+            },
+            bluetooth.BluetoothScanningMode.ACTIVE,
+            _SCAN_SECONDS,
+        )
+    return tuple(sorted(stations))
 
 
 async def async_get_loop_signals(

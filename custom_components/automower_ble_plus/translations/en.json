@@ -35,7 +35,8 @@
       "already_configured": "This mower is already configured.",
       "already_in_progress": "Configuration is already in progress.",
       "core_entry_enabled": "Disable the Husqvarna Automower BLE entry for this mower, then try again.",
-      "reauth_successful": "The operator PIN was updated."
+      "reauth_successful": "The operator PIN was updated.",
+      "charging_station_discovered": "This Bluetooth device is a charging station. Pair it from the mower's settings."
     }
   },
   "options": {
@@ -52,7 +53,7 @@
           "regenerate_aim_map": "Regenerate AIM map",
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
           "change_epos_boundary": "Change perimeter type",
-          "pair_station_by_serial": "Pair charging station by serial number"
+          "station_pairing": "Pair charging station"
         }
       },
       "lawn_coverage": {
@@ -199,6 +200,28 @@
         "data": {
           "station_serial": "Charging station serial number"
         }
+      },
+      "station_pairing": {
+        "title": "Pair charging station",
+        "menu_options": {
+          "find_charging_station": "Find nearby stations",
+          "pair_station_by_serial": "Enter serial number"
+        }
+      },
+      "choose_charging_station": {
+        "title": "Select charging station",
+        "description": "Choose the serial number printed on the station holding {name}. Pairing replaces the mower's current charging station pairing.",
+        "data": {
+          "station_serial": "Charging station serial number"
+        }
+      },
+      "station_scan_empty": {
+        "title": "No stations found",
+        "description": "Check that the station is powered on and within Bluetooth range. Search again or enter the serial number.",
+        "menu_options": {
+          "find_charging_station": "Find nearby stations",
+          "pair_station_by_serial": "Enter serial number"
+        }
       }
     },
     "progress": {
@@ -206,7 +229,8 @@
       "wifi_scanning": "The mower is scanning for nearby Wi-Fi networks.",
       "wifi_joining": "The mower is connecting to the selected Wi-Fi network.",
       "epos_origin_waiting": "Waiting for the mower to register and validate the EPOS origin.",
-      "station_pairing_waiting": "Waiting for the mower to confirm the charging station over Bluetooth."
+      "station_pairing_waiting": "Waiting for the mower to confirm the charging station over Bluetooth.",
+      "station_scan_waiting": "Looking for charging stations over Bluetooth."
     },
     "error": {
       "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
@@ -270,7 +294,8 @@
       "wifi_forget_failed": "The mower did not confirm removal of the saved network.",
       "station_serial_pairing_unavailable": "This mower does not offer charging station pairing by serial number.",
       "station_serial_paired": "The mower confirmed pairing with the selected station.",
-      "station_serial_pairing_unconfirmed": "Home Assistant could not confirm the pairing. Check that the mower is in the station and that the serial number matches its label."
+      "station_serial_pairing_unconfirmed": "Home Assistant could not confirm the pairing. Check that the mower is in the station and that the serial number matches its label.",
+      "station_scan_failed": "Home Assistant could not complete the Bluetooth scan."
     }
   },
   "entity": {

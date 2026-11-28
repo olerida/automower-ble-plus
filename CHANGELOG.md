@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.53.0
+
+- On compatible mowers, open **Configure → Pair charging station → Find nearby stations** to discover charging stations through Home Assistant Bluetooth and choose one by its serial number.
+- You can search again or enter the serial number manually. A detected charging station is handled by the mower's pairing flow.
+
 ## v0.52.0
 
 - On compatible mowers, open **Configure → Pair charging station by serial number** and enter the number printed on the station.

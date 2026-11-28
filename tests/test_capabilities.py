@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from hashlib import md5
 from pathlib import Path
 from struct import pack, unpack_from
+from time import monotonic
 from types import MappingProxyType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from zlib import crc32
@@ -175,8 +176,22 @@ async def test_setup_forms_show_highlights_from_the_installed_package(
         notes.write_text(release_notes)
         manual = await flow.async_step_user()
         discovered = await flow.async_step_bluetooth(
-            SimpleNamespace(address="00:11:22:33:44:55", name="Robi")
+            SimpleNamespace(
+                address="00:11:22:33:44:55",
+                name="Robi",
+                service_uuids=(),
+                manufacturer_data={},
+            )
         )
+        station = await flow.async_step_bluetooth(
+            SimpleNamespace(
+                service_uuids=("98bd0001-0b0e-421a-84e5-ddbf75dc6de4",),
+                manufacturer_data={
+                    0x0426: b"\x05\x04" + U32.pack(42) + b"\x02\x06\x0c"
+                },
+            )
+        )
+        assert station["reason"] == "charging_station_discovered"
         directory = Path(config_flow.__file__).with_name("translations")
         for form in (manual, discovered):
             assert form["type"] is FlowResultType.FORM
@@ -4601,7 +4616,9 @@ async def test_connect_pairing_code_rejects_invalid_events(event):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("result", ["confirmed", "different_serial", "legacy"])
+@pytest.mark.parametrize(
+    "result", ["confirmed", "different_serial", "found", "scan_empty", "legacy"]
+)
 async def test_pair_charging_station_by_serial_from_home_assistant(
     tmp_path, monkeypatch, result
 ):
@@ -4639,7 +4656,7 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
     client.values[docked, b""] = b"\x00"
     client.values[subscribe, b"\x01"] = b""
     client.values[get_serial, b""] = U32.pack(
-        requested_serial if result == "confirmed" else 1
+        1 if result == "different_serial" else requested_serial
     )
     pairing_started, finish_pairing = asyncio.Event(), asyncio.Event()
 
@@ -4657,6 +4674,28 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
         client, "command_and_wait_for_event", wait_for_event, raising=False
     )
     monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    scan_started, finish_scan = asyncio.Event(), asyncio.Event()
+
+    async def scan(_hass, collect, matcher, _mode, timeout):
+        assert matcher["manufacturer_id"] == 0x0426
+        assert timeout == 10
+        scan_started.set()
+        await finish_scan.wait()
+        if result == "found":
+            assert not collect(
+                SimpleNamespace(
+                    time=monotonic(),
+                    service_uuids=(matcher["service_uuid"],),
+                    manufacturer_data={
+                        0x0426: b"\x05\x04"
+                        + U32.pack(requested_serial)
+                        + b"\x02\x06\x0c"
+                    },
+                )
+            )
+        raise TimeoutError
+
+    monkeypatch.setattr(config_flow.bluetooth, "async_process_advertisements", scan)
     try:
         async with asyncio.timeout(15):
             assert await setup.async_setup_component(hass, DOMAIN, {})
@@ -4665,7 +4704,7 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
             coordinator = entry.runtime_data
             options = hass.config_entries.options
             menu = await options.async_init(entry.entry_id)
-            step = "pair_station_by_serial"
+            step = "station_pairing"
             if result == "legacy":
                 assert step not in menu.get("menu_options", ())
                 with pytest.raises(
@@ -4676,12 +4715,39 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
                 return
             assert step in menu["menu_options"]
             flow_id = menu["flow_id"]
-            form = await options.async_configure(flow_id, {"next_step_id": step})
-            assert form["step_id"] == step
-            rejected = await options.async_configure(
-                flow_id, {"station_serial": "4294967296"}
-            )
-            assert rejected["errors"] == {"station_serial": "invalid_station_serial"}
+            menu = await options.async_configure(flow_id, {"next_step_id": step})
+            assert menu["menu_options"] == [
+                "find_charging_station",
+                "pair_station_by_serial",
+            ]
+            if result in ("found", "scan_empty"):
+                progress = await options.async_configure(
+                    flow_id, {"next_step_id": "find_charging_station"}
+                )
+                assert progress["type"] == FlowResultType.SHOW_PROGRESS
+                await scan_started.wait()
+                finish_scan.set()
+                await options._progress[flow_id].async_get_progress_task()
+                await hass.async_block_till_done()
+                form = await options.async_configure(flow_id)
+                if result == "found":
+                    assert form["step_id"] == "choose_charging_station"
+                    scanner_select = next(iter(form["data_schema"].schema.values()))
+                    assert scanner_select.config["options"] == [str(requested_serial)]
+                else:
+                    assert form["step_id"] == "station_scan_empty"
+                    assert "pair_station_by_serial" in form["menu_options"]
+            if result != "found":
+                form = await options.async_configure(
+                    flow_id, {"next_step_id": "pair_station_by_serial"}
+                )
+                assert form["step_id"] == "pair_station_by_serial"
+                rejected = await options.async_configure(
+                    flow_id, {"station_serial": "4294967296"}
+                )
+                assert rejected["errors"] == {
+                    "station_serial": "invalid_station_serial"
+                }
             with pytest.raises(HomeAssistantError, match="before pairing"):
                 await coordinator.async_pair_station(requested_serial)
             assert (subscribe, b"\x01") not in client.calls
@@ -4703,9 +4769,9 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
             await hass.async_block_till_done()
             flow = await options.async_configure(flow_id)
             assert flow["reason"] == (
-                "station_serial_paired"
-                if result == "confirmed"
-                else "station_serial_pairing_unconfirmed"
+                "station_serial_pairing_unconfirmed"
+                if result == "different_serial"
+                else "station_serial_paired"
             )
             assert client.calls.count((subscribe, b"\x01")) == 1
             assert client.calls.count((get_serial, b"")) == 1
