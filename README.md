@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.52** · Pair a charging station by serial number on supported firmware.
 - **v0.51** · Preview and reconnect the map paths after reinstalling an EPOS charging station.
 - **v0.50** · Individual starting point controls apply the same passage mowing rule as the lawn coverage editor.
 - **v0.49** · Starting point wire choices reflect the mower's boundary and guide capabilities.
@@ -90,6 +91,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - **Park at point of interest** appears when the firmware supports the command and the active map has an enabled point-of-interest path. Press the button to send the mower to the configured destination.
 - `get_geofence` reads GeoFence status. The switch, radius, sensitivity and button to centre it on the current position appear according to the model and firmware. Controls that require the mower PIN appear only if it is configured in Home Assistant.
 - **Pair charging station** creates a new loop signal when the mower is docked and waits for confirmation. On firmware with boundary wire diagnostics, `get_loop_signals` reads only installed loops and identifies which sensor took each reading.
+- On compatible firmware, dock the mower and use **Configure → Pair charging station by serial number** to select the station using its printed label. Home Assistant checks the serial number stored by the mower after pairing.
 - In wired installations, you can adjust the corridor width for the boundary wire and each supported guide wire. **FlexiFence detection** appears on mowers that support the accessory. [Corridor width](https://www.husqvarna.com/uk/support/articles/how-to-adjust-the-corridor-width-in-a-boundary-wire-automower-installation-ka-01717/) · [FlexiFence](https://www.husqvarna.com/uk/support/articles/install-and-use-automower-flexi-fence-in-boundary-wire-installations-ka-70418/)
 - **Test starting point** and **Test return** test the wire routes the mower supports. For departure, place the mower in the station. For return, place it outside the station, about three metres from the wire and facing it. On a 420, press **STOP** on the mower, prepare the test in Home Assistant and press **START** on the mower to run it. You can stop the test and save the last measured distance as a starting point.
 - On EPOS models, sensors report the RTK solution, correction signal quality and charging station installation state according to the firmware. **EPOS support by wire** appears when the mower can supplement satellite positioning with a physical wire.

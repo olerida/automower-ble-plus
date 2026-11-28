@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.52.0
+
+- On compatible mowers, open **Configure → Pair charging station by serial number** and enter the number printed on the station.
+- Home Assistant checks that the mower is docked and verifies the paired serial number after the Bluetooth confirmation.
+
 ## v0.51.0
 
 - After reinstalling an EPOS charging station, open **Automower Maps → Review docking point** to preview the new station and reconnect its transport and point-of-interest paths.

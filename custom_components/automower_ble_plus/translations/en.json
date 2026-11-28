@@ -51,7 +51,8 @@
           "remove_connect_pairings": "Remove paired Automower Connect accounts",
           "regenerate_aim_map": "Regenerate AIM map",
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
-          "change_epos_boundary": "Change perimeter type"
+          "change_epos_boundary": "Change perimeter type",
+          "pair_station_by_serial": "Pair charging station by serial number"
         }
       },
       "lawn_coverage": {
@@ -191,13 +192,21 @@
           "network": "Saved network",
           "operation": "Action"
         }
+      },
+      "pair_station_by_serial": {
+        "title": "Pair charging station by serial number",
+        "description": "Place {name} in the charging station and enter the digits from the station's serial number label. Pairing replaces the mower's current charging station pairing.",
+        "data": {
+          "station_serial": "Charging station serial number"
+        }
       }
     },
     "progress": {
       "connect_pairing_waiting": "Waiting for the mower to report a pairing code over Bluetooth.",
       "wifi_scanning": "The mower is scanning for nearby Wi-Fi networks.",
       "wifi_joining": "The mower is connecting to the selected Wi-Fi network.",
-      "epos_origin_waiting": "Waiting for the mower to register and validate the EPOS origin."
+      "epos_origin_waiting": "Waiting for the mower to register and validate the EPOS origin.",
+      "station_pairing_waiting": "Waiting for the mower to confirm the charging station over Bluetooth."
     },
     "error": {
       "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
@@ -218,7 +227,8 @@
       "epos_boundary_confirmation_required": "Confirm the change and possible loss of settings.",
       "aim_map_failed": "A new map could not be requested. Check the Bluetooth connection and the AIM map status.",
       "reset_failed": "The reset request could not be completed. Check the mower and its Bluetooth connection.",
-      "wifi_invalid_password": "Enter a Wi-Fi password of up to 64 UTF-8 bytes."
+      "wifi_invalid_password": "Enter a Wi-Fi password of up to 64 UTF-8 bytes.",
+      "invalid_station_serial": "Enter the digits from the charging station's serial number label."
     },
     "abort": {
       "lawn_coverage_unavailable": "Lawn coverage is currently unavailable on this mower.",
@@ -257,7 +267,10 @@
       "wifi_joined": "The mower confirmed that it joined the selected Wi-Fi network.",
       "wifi_join_failed": "The mower did not confirm a Wi-Fi connection. Check the signal and password.",
       "wifi_forgotten": "The selected network is no longer saved on the mower.",
-      "wifi_forget_failed": "The mower did not confirm removal of the saved network."
+      "wifi_forget_failed": "The mower did not confirm removal of the saved network.",
+      "station_serial_pairing_unavailable": "This mower does not offer charging station pairing by serial number.",
+      "station_serial_paired": "The mower confirmed pairing with the selected station.",
+      "station_serial_pairing_unconfirmed": "Home Assistant could not confirm the pairing. Check that the mower is in the station and that the serial number matches its label."
     }
   },
   "entity": {

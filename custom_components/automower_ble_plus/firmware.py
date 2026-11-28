@@ -56,6 +56,7 @@ class FirmwareProfile:
     statistics_subscription: int = 0
     connect_remove_pairings: int = 0
     connect_pairing_code: int = 0
+    station_pairing_by_serial: int = 0
 
 
 @cache
@@ -110,6 +111,7 @@ def get_firmware_profile(
         spot_cut_trigger=0,
         loop_sensor_positions="",
         station_pairing_subscription=0,
+        station_pairing_by_serial=0,
         installation_create_empty=0,
         vision_obstacle_profile=0,
         wire_test_states="",

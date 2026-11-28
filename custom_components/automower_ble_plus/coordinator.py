@@ -380,6 +380,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._reference_scan_task: asyncio.Task[None] | None = None
         self.reference_candidates: tuple[int, ...] = ()
         self._docking_installation_start_until = 0.0
+        self._station_pairing_in_progress = False
         self._reset_request_sent = False
         self._operator_logged_in = False
         self._pin_change_unconfirmed = False
@@ -3030,26 +3031,38 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             except (MowerConnectionError, CommandRejected, StructError) as err:
                 raise HomeAssistantError(f"Could not read loop signals: {err}") from err
 
-    async def async_pair_station(self) -> None:
-        """Pair with the physical station currently holding the mower."""
+    @property
+    def can_pair_station_by_serial(self) -> bool:
+        """Whether this firmware can pair and confirm a specific station."""
+        profile = self.firmware_profile
+        return bool(profile and profile.station_pairing_by_serial)
+
+    async def async_pair_station(self, serial: int | None = None) -> None:
+        """Pair with the station while the mower is docked."""
         profile = self.firmware_profile
         if profile is None or not profile.station_pairing_subscription:
             raise HomeAssistantError("This mower does not expose station pairing")
-        async with self._operation_lock:
-            try:
+        if serial is not None and not self.can_pair_station_by_serial:
+            raise HomeAssistantError(
+                "This mower does not support pairing by serial number"
+            )
+        if self._station_pairing_in_progress:
+            raise HomeAssistantError(
+                "The mower is already pairing with a charging station"
+            )
+        self._station_pairing_in_progress = True
+        try:
+            async with self._operation_lock:
                 await self._async_connect()
                 await async_pair_charging_station(
-                    self.client, profile.station_pairing_subscription
+                    self.client, profile.station_pairing_subscription, serial=serial
                 )
-            except (
-                MowerConnectionError,
-                CommandRejected,
-                ValueError,
-                StructError,
-            ) as err:
-                raise HomeAssistantError(
-                    f"Could not pair the charging station: {err}"
-                ) from err
+        except (MowerConnectionError, CommandRejected, ValueError, StructError) as err:
+            raise HomeAssistantError(
+                f"Could not pair the charging station: {err}"
+            ) from err
+        finally:
+            self._station_pairing_in_progress = False
 
     async def async_reset_user_settings(self) -> bool:
         """Request the firmware's user reset and report whether it acknowledged it."""

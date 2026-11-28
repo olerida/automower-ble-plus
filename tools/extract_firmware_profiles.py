@@ -19,6 +19,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
     spot_cut_operations = {}
     loop_operations = {}
     station_operations = {}
+    station_serial_operations = {}
     site_operations = {}
     vision_operations = {}
     follow_wire_operations = {}
@@ -51,6 +52,8 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
             loop_operations[method["command"]] = protocol.get("subCmd")
         if method["family"] == "ChargingStation" and protocol.get("msgType") == "4692":
             station_operations[method["command"]] = protocol.get("subCmd")
+            if method["command"] in ("InitiateNewPairingWithSerial", "GetCsSerial"):
+                station_serial_operations[method["command"]] = method
         if method["family"] == "SiteManager" and protocol.get("msgType") == "5900":
             site_operations[method["command"]] = protocol.get("subCmd")
         if method["family"] == "SiteMap" and protocol.get("msgType") == "5578":
@@ -365,6 +368,19 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         and station_events.get("PairingSuccessful") == "2"
     ):
         station_subscription = int(event_channel)
+    serial_field = [{"name": "serial", "type": "tChargingStationTif_Serial"}]
+    pair_by_serial = int(
+        station_subscription == 12
+        and station_operations.get("InitiateNewPairingWithSerial") == "16"
+        and station_operations.get("GetCsSerial") == "17"
+        and station_operations.get("GetMowerInCS") == "27"
+        and types.get("tChargingStationTif_Serial", {}).get("type") == "uint32"
+        and station_serial_operations["InitiateNewPairingWithSerial"]["inParams"]
+        == serial_field
+        and not station_serial_operations["InitiateNewPairingWithSerial"]["outParams"]
+        and not station_serial_operations["GetCsSerial"]["inParams"]
+        and station_serial_operations["GetCsSerial"]["outParams"] == serial_field
+    )
     docking_pattern = all(
         station_operations.get(name) == operation
         for name, operation in (
@@ -575,10 +591,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         statistics_subscription,
         connect_remove_pairings,
         connect_pairing_code,
+        pair_by_serial,
     )
     return (
         result
-        if any(result[:-23])
+        if any(result[:-24])
         or boundary_corridor_read >= 0
         or passage_cutting_read
         or wire_test_states
@@ -600,6 +617,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         or statistics_subscription
         or connect_remove_pairings
         or connect_pairing_code
+        or pair_by_serial
         else None
     )
 

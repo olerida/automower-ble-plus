@@ -22,7 +22,7 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 | Weather Timer | 4460 | Settings exposed after capability detection |
 | Cutting height and automatic height reduction | 4422 | Settings, global target in millimetres, actual cutting height and TargetHeight status according to capabilities |
 | ECO mode and charging station | 4692 | ECO mode and mower house settings according to capabilities |
-| Charging station pairing and loop diagnostics | 4692, 4462 | Pair with the mower docked and wait for a confirmation event. Read installed loops on compatible firmware |
+| Charging station pairing and loop diagnostics | 4692, 4462 | Pair with the mower docked, select a station by serial number on compatible firmware, and read installed loops |
 | Headlights | 4722 | Schedule, fault indication and firmware-specific themes after capability detection |
 | Boundary wire distance, reversing distance and departure angles | 4712, 4716 | Ranges by model or node firmware. Read operations confirm each control |
 | Starting points and corridors | 4706 | Enable or disable starting points, set proportions, distances, assigned guide wires and corridor widths, and configure passage cutting where supported |
@@ -110,6 +110,8 @@ REA confirmed that the app reads cutting-height bounds and uses them when conver
 REA confirmed the theft protection write formats and intervals used by the app (`ev_e44b63c08fee3d74bb161255991980922d2abe8cbb588165de791ab79fd94c7c`). The settings distinguish lift, tilt and motion alarms using model-specific flags (`ev_1783f2f3502c34150046f6bc8d08900d1a970bec31ac9c6753f45a7b538a4f2c`, `ev_0bf13ed7d130e9120113da4e0dfa2bb57eec4b4b32a623e740deccddd1343b5d`). Detected sensors read alarm status over BLE during connection maintenance.
 
 Charging station pairing uses `ChargingStation.InitiateNewPairing` and waits for a BLE result event (`ev_91d13098314f0b91fb6ef04f09aad8ccdc24c3521c6d3c1e640b0371a9b153a2`, `ev_aba4a141e9fe9090a45c6b581942a37a6cb4324aaa4f70e39112d3128e13ce95`, `ev_16d469f2709047308633bcb9b6d9a9fed142b1775b09f9c31da45f25579bdd55`). The firmware profile identifies the subscription variant. Event headers contain the type, family, ID and length (`ev_b60f3404cf52918fe7fd994a41eb42575445f60d4d7a5516bd590f7a1653a530`). TIF files define sensor position indexes for wire signals. The known 420 profile declares station pairing and lacks the `LoopSystem` reads used for diagnostics.
+
+The app's manual charging station setup passes the selected serial number to the pairing use case (`ev_7698a70db45927cefd2051e4a3375ccaf81e84a536f14d19b0f1d580d1a6a391`). In 58 TIF files, `InitiateNewPairingWithSerial` (4692:16) accepts an unsigned 32-bit serial and `GetCsSerial` (4692:17) reads back that value. Home Assistant checks `GetMowerInCS` (4692:27) before sending the request. It waits for the pairing result on the station event channel, then checks that the mower reports the requested serial number. Use **Pair charging station** with the known Automower 420 G3 profile.
 
 The app reads `MowerApp.IsErrorConfirmable` and sends `ConfirmError` (`ev_94d8513cc810e00823b149492e3fca4760888ee2d7a78fccc5e0e2d55f239e16`, `ev_a72472af0536626f9b7902baa9733a38c5fc983a86d0936ae9d5055f9513a3d1`). The integration rereads the current code and firmware permission before acknowledging it. The message catalogue includes identifiers on which all firmware profiles declaring the code agree. Ambiguous entries retain the numeric code.
 

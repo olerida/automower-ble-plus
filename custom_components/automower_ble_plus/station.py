@@ -4,7 +4,7 @@ from struct import Struct
 
 from automower_ble.protocol import MowerActivity
 
-from .features import GET_ACTIVITY, U8
+from .features import GET_ACTIVITY, U8, U32
 from .transport import AutomowerClient, CommandRejected
 from .wire import Command
 
@@ -17,6 +17,8 @@ _SIGNALS = Struct("<6h")
 _CHARGING_STATION = 4692
 _IN_CHARGING_STATION = Command(_CHARGING_STATION, 27)
 _PAIR_CHARGING_STATION = Command(_CHARGING_STATION, 2)
+_PAIR_CHARGING_STATION_BY_SERIAL = Command(_CHARGING_STATION, 16)
+_GET_CHARGING_STATION_SERIAL = Command(_CHARGING_STATION, 17)
 _PAIRING_CHANNEL = b"\x01"
 _PAIRING_FAILED = 1
 _PAIRING_SUCCESS = 2
@@ -66,13 +68,20 @@ async def async_get_loop_signals(
 
 
 async def async_pair_charging_station(
-    client: AutomowerClient, subscription: int
+    client: AutomowerClient, subscription: int, *, serial: int | None = None
 ) -> None:
-    """Create a new loop signal and wait for the mower's pairing result."""
+    """Pair using the installed station or an explicit serial and verify the result."""
+    operation = _PAIR_CHARGING_STATION
+    payload = b""
+    if serial is not None:
+        if not 1 <= serial <= 0xFFFFFFFF:
+            raise ValueError("Enter the charging station's serial number")
+        operation = _PAIR_CHARGING_STATION_BY_SERIAL
+        payload = U32.pack(serial)
     try:
         docked = U8.unpack(await client.command(_IN_CHARGING_STATION))[0] == 1
     except CommandRejected as err:
-        if not err.unsupported:
+        if not err.unsupported or serial is not None:
             raise
         activity = U8.unpack(await client.command(GET_ACTIVITY))[0]
         docked = activity in (MowerActivity.PARKED, MowerActivity.CHARGING)
@@ -81,7 +90,14 @@ async def async_pair_charging_station(
 
     await client.command(Command(_CHARGING_STATION, subscription), _PAIRING_CHANNEL)
     outcome = await client.command_and_wait_for_event(
-        _PAIR_CHARGING_STATION, (_PAIRING_FAILED, _PAIRING_SUCCESS), timeout=180
+        operation, (_PAIRING_FAILED, _PAIRING_SUCCESS), payload, timeout=180
     )
     if outcome.event_id != _PAIRING_SUCCESS or outcome.payload:
         raise ValueError("The mower did not confirm successful station pairing")
+    if (
+        serial is not None
+        and U32.unpack(await client.command(_GET_CHARGING_STATION_SERIAL))[0] != serial
+    ):
+        raise ValueError(
+            "The mower did not confirm the selected station's serial number"
+        )

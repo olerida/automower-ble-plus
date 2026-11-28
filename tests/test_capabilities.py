@@ -4601,6 +4601,120 @@ async def test_connect_pairing_code_rejects_invalid_events(event):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("result", ["confirmed", "different_serial", "legacy"])
+async def test_pair_charging_station_by_serial_from_home_assistant(
+    tmp_path, monkeypatch, result
+):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    entry = _entry()
+    client = FakeAutomower420()
+    if result != "legacy":
+        client.values[Command(4698, 9), b""] = bytes([32, 1])
+        monkeypatch.setattr(
+            client,
+            "main_node_version",
+            AsyncMock(return_value="40.14_Main-App-P22_102.14"),
+        )
+    docked, subscribe, get_serial = (
+        Command(4692, 27),
+        Command(4692, 12),
+        Command(4692, 17),
+    )
+    requested_serial = 4200000123
+    client.values[docked, b""] = b"\x00"
+    client.values[subscribe, b"\x01"] = b""
+    client.values[get_serial, b""] = U32.pack(
+        requested_serial if result == "confirmed" else 1
+    )
+    pairing_started, finish_pairing = asyncio.Event(), asyncio.Event()
+
+    async def pair(operation, event_ids, payload, *, timeout):
+        assert operation == Command(4692, 16)
+        assert event_ids == (1, 2)
+        assert payload == U32.pack(requested_serial)
+        assert timeout == 180
+        pairing_started.set()
+        await finish_pairing.wait()
+        return Event(4692, 2, b"")
+
+    wait_for_event = AsyncMock(side_effect=pair)
+    monkeypatch.setattr(
+        client, "command_and_wait_for_event", wait_for_event, raising=False
+    )
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            coordinator = entry.runtime_data
+            options = hass.config_entries.options
+            menu = await options.async_init(entry.entry_id)
+            step = "pair_station_by_serial"
+            if result == "legacy":
+                assert step not in menu.get("menu_options", ())
+                with pytest.raises(
+                    HomeAssistantError, match="does not support pairing by serial"
+                ):
+                    await coordinator.async_pair_station(requested_serial)
+                wait_for_event.assert_not_awaited()
+                return
+            assert step in menu["menu_options"]
+            flow_id = menu["flow_id"]
+            form = await options.async_configure(flow_id, {"next_step_id": step})
+            assert form["step_id"] == step
+            rejected = await options.async_configure(
+                flow_id, {"station_serial": "4294967296"}
+            )
+            assert rejected["errors"] == {"station_serial": "invalid_station_serial"}
+            with pytest.raises(HomeAssistantError, match="before pairing"):
+                await coordinator.async_pair_station(requested_serial)
+            assert (subscribe, b"\x01") not in client.calls
+            wait_for_event.assert_not_awaited()
+            client.values[docked, b""] = b"\x01"
+            progress = await options.async_configure(
+                flow_id, {"station_serial": str(requested_serial)}
+            )
+            assert progress["type"] == FlowResultType.SHOW_PROGRESS
+            await pairing_started.wait()
+            with pytest.raises(HomeAssistantError, match="already pairing"):
+                await coordinator.async_pair_station()
+            assert (get_serial, b"") not in client.calls
+            finish_pairing.set()
+            await asyncio.gather(
+                options._progress[flow_id].async_get_progress_task(),
+                return_exceptions=True,
+            )
+            await hass.async_block_till_done()
+            flow = await options.async_configure(flow_id)
+            assert flow["reason"] == (
+                "station_serial_paired"
+                if result == "confirmed"
+                else "station_serial_pairing_unconfirmed"
+            )
+            assert client.calls.count((subscribe, b"\x01")) == 1
+            assert client.calls.count((get_serial, b"")) == 1
+            wait_for_event.assert_awaited_once()
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reply", ["acknowledged", "disconnected", "guest", "absent"])
 async def test_maintain_connect_pairings_from_home_assistant(
     tmp_path, monkeypatch, reply

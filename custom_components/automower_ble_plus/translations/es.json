@@ -51,7 +51,8 @@
           "remove_connect_pairings": "Desvincular las cuentas de Automower Connect",
           "regenerate_aim_map": "Volver a generar el mapa AIM",
           "setup_epos_origin": "Configurar origen EPOS de Husqvarna Cloud",
-          "change_epos_boundary": "Cambiar tipo de perímetro"
+          "change_epos_boundary": "Cambiar tipo de perímetro",
+          "pair_station_by_serial": "Emparejar base por número de serie"
         }
       },
       "lawn_coverage": {
@@ -191,13 +192,21 @@
           "network": "Red guardada",
           "operation": "Acción"
         }
+      },
+      "pair_station_by_serial": {
+        "title": "Emparejar base por número de serie",
+        "description": "Coloca {name} en la base de carga e introduce los dígitos del número de serie que figura en su etiqueta. El emparejamiento sustituye al de la base actual.",
+        "data": {
+          "station_serial": "Número de serie de la base de carga"
+        }
       }
     },
     "progress": {
       "connect_pairing_waiting": "Esperando el código de vinculación por Bluetooth.",
       "wifi_scanning": "El cortacésped está buscando redes Wi-Fi cercanas.",
       "wifi_joining": "El cortacésped está conectándose a la red Wi-Fi seleccionada.",
-      "epos_origin_waiting": "Esperando a que el cortacésped pueda registrar y validar el origen EPOS."
+      "epos_origin_waiting": "Esperando a que el cortacésped pueda registrar y validar el origen EPOS.",
+      "station_pairing_waiting": "Esperando a que el cortacésped confirme la base de carga por Bluetooth."
     },
     "error": {
       "lawn_coverage_changed": "Han cambiado los puntos de inicio o la instalación activa. Revisa los ajustes actualizados antes de guardar.",
@@ -218,7 +227,8 @@
       "epos_boundary_confirmation_required": "Confirma el cambio y el posible borrado de los ajustes.",
       "aim_map_failed": "No se ha podido solicitar un nuevo mapa. Comprueba la conexión Bluetooth y el estado del mapa AIM.",
       "reset_failed": "No se ha podido completar la solicitud de restablecimiento. Comprueba el cortacésped y su conexión Bluetooth.",
-      "wifi_invalid_password": "Introduce una contraseña Wi-Fi de hasta 64 bytes en UTF-8."
+      "wifi_invalid_password": "Introduce una contraseña Wi-Fi de hasta 64 bytes en UTF-8.",
+      "invalid_station_serial": "Introduce los dígitos del número de serie que figura en la etiqueta de la base."
     },
     "abort": {
       "lawn_coverage_unavailable": "La cobertura del césped no está disponible en este cortacésped en este momento.",
@@ -257,7 +267,10 @@
       "wifi_joined": "El cortacésped ha confirmado la conexión a la red Wi-Fi seleccionada.",
       "wifi_join_failed": "El cortacésped no ha confirmado la conexión. Comprueba la señal y la contraseña.",
       "wifi_forgotten": "La red seleccionada se ha eliminado del cortacésped.",
-      "wifi_forget_failed": "El cortacésped no ha confirmado que haya eliminado la red guardada."
+      "wifi_forget_failed": "El cortacésped no ha confirmado que haya eliminado la red guardada.",
+      "station_serial_pairing_unavailable": "Este cortacésped no admite el emparejamiento de la base por número de serie.",
+      "station_serial_paired": "El cortacésped ha confirmado el emparejamiento con la base seleccionada.",
+      "station_serial_pairing_unconfirmed": "Home Assistant no ha podido confirmar el emparejamiento. Comprueba que el cortacésped esté en la base y que el número de serie coincida con la etiqueta."
     }
   },
   "entity": {
