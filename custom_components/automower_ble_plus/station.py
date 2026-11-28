@@ -8,7 +8,7 @@ from automower_ble.protocol import MowerActivity
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant, callback
 
-from .features import GET_ACTIVITY, U8, U32
+from .features import GET_ACTIVITY, U8, U32, Reading
 from .transport import AutomowerClient, CommandRejected
 from .wire import Command
 
@@ -23,6 +23,13 @@ _IN_CHARGING_STATION = Command(_CHARGING_STATION, 27)
 _PAIR_CHARGING_STATION = Command(_CHARGING_STATION, 2)
 _PAIR_CHARGING_STATION_BY_SERIAL = Command(_CHARGING_STATION, 16)
 _GET_CHARGING_STATION_SERIAL = Command(_CHARGING_STATION, 17)
+_GET_CHARGING_STATION_CONNECTED = Command(_CHARGING_STATION, 18)
+STATION_SERIAL = "charging_station_serial"
+STATION_CONNECTED = "charging_station_connected"
+STATION_LINK_READINGS = {
+    STATION_CONNECTED: Reading(_GET_CHARGING_STATION_CONNECTED, U8),
+    STATION_SERIAL: Reading(_GET_CHARGING_STATION_SERIAL, U32),
+}
 _PAIRING_CHANNEL = b"\x01"
 _PAIRING_FAILED = 1
 _PAIRING_SUCCESS = 2

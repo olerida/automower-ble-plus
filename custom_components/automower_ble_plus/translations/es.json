@@ -464,6 +464,9 @@
       },
       "epos_cloud_origin_settable": {
         "name": "Listo para registrar el origen EPOS"
+      },
+      "charging_station_connected": {
+        "name": "Conexión con la base de carga"
       }
     },
     "switch": {
@@ -1095,6 +1098,9 @@
           "professional": "Profesional",
           "gardena": "Gardena"
         }
+      },
+      "charging_station_serial": {
+        "name": "Número de serie de la base de carga"
       }
     },
     "device_tracker": {

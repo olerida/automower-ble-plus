@@ -9,6 +9,7 @@ from .cutting_status import GlobalCuttingHeight
 from .fota import FirmwareStatus
 from .planner import PlannerOverride
 from .sites import InstallationSelection
+from .station import STATION_SERIAL
 
 
 async def async_get_config_entry_diagnostics(
@@ -34,6 +35,7 @@ async def async_get_config_entry_diagnostics(
                 "mower_name",
                 "weekly_schedule",
                 "wifi_ssid",
+                STATION_SERIAL,
             )
             and not isinstance(value, InstallationSelection)
         },

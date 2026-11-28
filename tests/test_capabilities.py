@@ -4616,6 +4616,70 @@ async def test_connect_pairing_code_rejects_invalid_events(event):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("with_station_link", [False, True])
+async def test_charging_station_link_telemetry_is_model_aware(
+    tmp_path, monkeypatch, with_station_link
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = FakeAutomower420()
+    coordinator.client = client
+    if with_station_link:
+        client.values[Command(4698, 9), b""] = bytes([32, 1])
+        monkeypatch.setattr(
+            client,
+            "main_node_version",
+            AsyncMock(return_value="40.14_Main-App-P22_102.14"),
+        )
+    serial, link, docked = Command(4692, 17), Command(4692, 18), Command(4692, 27)
+    client.values.update(
+        {
+            (serial, b""): U32.pack(4200000123),
+            (link, b""): b"\x01",
+            (docked, b""): b"\x00",
+        }
+    )
+    entities = []
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        for platform in (sensor, binary_sensor):
+            await platform.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        detected = {entity.key: entity for entity in entities}
+        if not with_station_link:
+            assert {"charging_station_serial", "charging_station_connected"}.isdisjoint(
+                detected
+            )
+            assert all(command not in (serial, link) for command, _ in client.calls)
+            return
+        radio = detected["charging_station_connected"]
+        identity = detected["charging_station_serial"]
+        assert radio.is_on
+        assert detected["in_charging_station"].is_on is False
+        assert identity.native_value == "4200000123"
+        assert (
+            "charging_station_serial"
+            not in (await diagnostics.async_get_config_entry_diagnostics(hass, entry))[
+                "telemetry"
+            ]
+        )
+        client.values[link, b""] = b"\x00"
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert radio.is_on is False
+        assert identity.native_value == "4200000123"
+        client.values[serial, b""] = U32.pack(0)
+        client.values[link, b""] = b"\x02"
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert not radio.available
+        assert not identity.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "result", ["confirmed", "different_serial", "found", "scan_empty", "legacy"]
 )
@@ -4655,9 +4719,7 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
     requested_serial = 4200000123
     client.values[docked, b""] = b"\x00"
     client.values[subscribe, b"\x01"] = b""
-    client.values[get_serial, b""] = U32.pack(
-        1 if result == "different_serial" else requested_serial
-    )
+    client.values[get_serial, b""] = U32.pack(1)
     pairing_started, finish_pairing = asyncio.Event(), asyncio.Event()
 
     async def pair(operation, event_ids, payload, *, timeout):
@@ -4667,6 +4729,8 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
         assert timeout == 180
         pairing_started.set()
         await finish_pairing.wait()
+        if result != "different_serial":
+            client.values[get_serial, b""] = U32.pack(requested_serial)
         return Event(4692, 2, b"")
 
     wait_for_event = AsyncMock(side_effect=pair)
@@ -4702,6 +4766,7 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
             await hass.config_entries.async_add(entry)
             await hass.async_block_till_done()
             coordinator = entry.runtime_data
+            client.calls.clear()
             options = hass.config_entries.options
             menu = await options.async_init(entry.entry_id)
             step = "station_pairing"
@@ -4775,6 +4840,9 @@ async def test_pair_charging_station_by_serial_from_home_assistant(
             )
             assert client.calls.count((subscribe, b"\x01")) == 1
             assert client.calls.count((get_serial, b"")) == 1
+            assert coordinator.data["charging_station_serial"] == (
+                1 if result == "different_serial" else requested_serial
+            )
             wait_for_event.assert_awaited_once()
     finally:
         await hass.async_stop(force=True)

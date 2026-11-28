@@ -13,6 +13,7 @@ from .coordinator import MowerEntry
 from .entity import MowerValueEntity, async_add_detected
 from .epos import EPOS_BINARY_KEYS
 from .features import CONNECT_ENABLED_KEY
+from .station import STATION_CONNECTED
 from .vision import VISION_STATUS_KEYS
 
 
@@ -43,6 +44,12 @@ async def async_setup_entry(
         add_entities,
         {"wifi_connected": None},
         lambda key, _: WifiConnectionSensor(entry.runtime_data, key),
+    )
+    async_add_detected(
+        entry,
+        add_entities,
+        {STATION_CONNECTED: None},
+        lambda key, _: ConnectivityStatusSensor(entry.runtime_data, key),
     )
     if all(
         setting.key != CONNECT_ENABLED_KEY for setting in entry.runtime_data.settings
@@ -122,10 +129,14 @@ class DiagnosticStatusSensor(MowerValueEntity, BinarySensorEntity):
         return value == 1 if value in (0, 1) else None
 
 
-class WifiConnectionSensor(DiagnosticStatusSensor):
-    """Report whether the mower is connected to its Wi-Fi network."""
+class ConnectivityStatusSensor(DiagnosticStatusSensor):
+    """Report a connection made by the mower."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+
+class WifiConnectionSensor(ConnectivityStatusSensor):
+    """Report whether the mower is connected to its Wi-Fi network."""
 
     @property
     def extra_state_attributes(self) -> dict[str, str] | None:

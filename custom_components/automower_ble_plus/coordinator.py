@@ -243,7 +243,13 @@ from .sites import (
     async_get_installations,
     async_rename_installation,
 )
-from .station import async_get_loop_signals, async_pair_charging_station
+from .station import (
+    STATION_CONNECTED,
+    STATION_LINK_READINGS,
+    STATION_SERIAL,
+    async_get_loop_signals,
+    async_pair_charging_station,
+)
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 from .vision import VISION_STATUS_KEYS, async_read_vision_telemetry
 from .wifi import (
@@ -1013,6 +1019,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     and self.client.is_connected()
                 ):
                     await self._async_refresh_epos_docking(data)
+                if self.firmware_profile and self.firmware_profile.station_link_status:
+                    await self._async_refresh_station_link(data)
                 return data
         except (MowerConnectionError, CommandRejected, ValueError) as err:
             raise UpdateFailed("Could not read the mower status") from err
@@ -1021,6 +1029,25 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         return reading.decode(
             await self.client.command(reading.command, reading.arguments)
         )
+
+    async def _async_refresh_station_link(self, data: MowerData) -> None:
+        """Refresh the station identity and connection independently of mower docking."""
+        for key, reading in STATION_LINK_READINGS.items():
+            data.pop(key, None)
+            if key in self._unsupported or not self.client.is_connected():
+                continue
+            try:
+                value = await self._read(reading)
+            except CommandRejected as err:
+                if err.unsupported:
+                    self._unsupported.add(key)
+                continue
+            except MowerConnectionError, ValueError:
+                continue
+            if (key == STATION_CONNECTED and value in (0, 1)) or (
+                key == STATION_SERIAL and value != 0
+            ):
+                data[key] = value
 
     async def _async_refresh_planner(self, data: MowerData) -> None:
         self._planner_refresh_pending = False
@@ -3057,6 +3084,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 await async_pair_charging_station(
                     self.client, profile.station_pairing_subscription, serial=serial
                 )
+                if profile.station_link_status:
+                    self._unsupported.difference_update(STATION_LINK_READINGS)
+                    if serial is not None:
+                        self.async_set_updated_data(
+                            {**self.data, STATION_SERIAL: serial}
+                        )
         except (MowerConnectionError, CommandRejected, ValueError, StructError) as err:
             raise HomeAssistantError(
                 f"Could not pair the charging station: {err}"

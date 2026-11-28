@@ -52,7 +52,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
             loop_operations[method["command"]] = protocol.get("subCmd")
         if method["family"] == "ChargingStation" and protocol.get("msgType") == "4692":
             station_operations[method["command"]] = protocol.get("subCmd")
-            if method["command"] in ("InitiateNewPairingWithSerial", "GetCsSerial"):
+            if method["command"] in (
+                "InitiateNewPairingWithSerial",
+                "GetCsSerial",
+                "GetCsConnected",
+            ):
                 station_serial_operations[method["command"]] = method
         if method["family"] == "SiteManager" and protocol.get("msgType") == "5900":
             site_operations[method["command"]] = protocol.get("subCmd")
@@ -369,17 +373,27 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
     ):
         station_subscription = int(event_channel)
     serial_field = [{"name": "serial", "type": "tChargingStationTif_Serial"}]
+    read_station_serial = (
+        station_operations.get("GetCsSerial") == "17"
+        and types.get("tChargingStationTif_Serial", {}).get("type") == "uint32"
+        and not station_serial_operations["GetCsSerial"]["inParams"]
+        and station_serial_operations["GetCsSerial"]["outParams"] == serial_field
+    )
     pair_by_serial = int(
         station_subscription == 12
         and station_operations.get("InitiateNewPairingWithSerial") == "16"
-        and station_operations.get("GetCsSerial") == "17"
         and station_operations.get("GetMowerInCS") == "27"
-        and types.get("tChargingStationTif_Serial", {}).get("type") == "uint32"
+        and read_station_serial
         and station_serial_operations["InitiateNewPairingWithSerial"]["inParams"]
         == serial_field
         and not station_serial_operations["InitiateNewPairingWithSerial"]["outParams"]
-        and not station_serial_operations["GetCsSerial"]["inParams"]
-        and station_serial_operations["GetCsSerial"]["outParams"] == serial_field
+    )
+    station_link_status = int(
+        read_station_serial
+        and station_operations.get("GetCsConnected") == "18"
+        and not station_serial_operations["GetCsConnected"]["inParams"]
+        and station_serial_operations["GetCsConnected"]["outParams"]
+        == [{"name": "connected", "type": "bool"}]
     )
     docking_pattern = all(
         station_operations.get(name) == operation
@@ -592,10 +606,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         connect_remove_pairings,
         connect_pairing_code,
         pair_by_serial,
+        station_link_status,
     )
     return (
         result
-        if any(result[:-24])
+        if any(result[:-25])
         or boundary_corridor_read >= 0
         or passage_cutting_read
         or wire_test_states
@@ -618,6 +633,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         or connect_remove_pairings
         or connect_pairing_code
         or pair_by_serial
+        or station_link_status
         else None
     )
 

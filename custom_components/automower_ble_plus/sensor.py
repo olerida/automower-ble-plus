@@ -47,6 +47,7 @@ from .planner import (
 from .position import GPS_NAVIGATION_STATES
 from .reference_station import SCAN_OPTIONS
 from .schedule import WeeklySchedule
+from .station import STATION_SERIAL
 from .wire_test import WIRE_TEST_OPTIONS
 
 
@@ -75,6 +76,7 @@ _MEASUREMENT = SensorStateClass.MEASUREMENT
 _COUNTER = SensorStateClass.TOTAL_INCREASING
 _DESCRIPTIONS = (
     _description("battery", SensorDeviceClass.BATTERY, PERCENTAGE, _MEASUREMENT),
+    _description(STATION_SERIAL),
     _description(
         "local_heading",
         unit=DEGREE,
@@ -249,6 +251,8 @@ class AutomowerSensor(MowerValueEntity, SensorEntity):
     @property
     def native_value(self) -> int | float | str | datetime | None:
         value = self.value
+        if self.key == STATION_SERIAL:
+            return None if value is None else str(value)
         if self.entity_description.options and value is not None:
             return self.entity_description.options[value]
         if (
