@@ -519,6 +519,79 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reject_wire", [False, True])
+async def test_native_route_controls_follow_the_passage_mowing_rule(
+    tmp_path, monkeypatch, reject_wire
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = FakeAutomower420()
+    coordinator.client = client
+    index = b"\x01"
+    wire, passage = Command(4706, 8), Command(4706, 24)
+    set_wire, set_passage = Command(4706, 9), Command(4706, 25)
+    client.values.update(
+        {
+            (Command(4706, 14), b""): b"\x01",
+            (Command(4708, 0), b"\x00"): b"\x01",
+            (wire, index): b"\x02",
+            (passage, index): b"\x01",
+        }
+    )
+    send = client.command
+    writes = []
+
+    async def command(operation, payload=b""):
+        if operation not in (set_wire, set_passage):
+            return await send(operation, payload)
+        writes.append((operation, payload))
+        if operation == set_wire and payload == b"\x01\x01" and reject_wire:
+            raise CommandRejected(operation, ResponseResult.INVALID_VALUE)
+        read = wire if operation == set_wire else passage
+        client.values[read, payload[:1]] = payload[1:]
+        return b""
+
+    monkeypatch.setattr(client, "command", command)
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        await coordinator.async_refresh_optional()
+        entities = []
+        for platform in (select, switch):
+            await platform.async_setup_entry(hass, entry, entities.extend)
+        detected = {entity.key: entity for entity in entities}
+        cable = detected["starting_point_1_wire"]
+        passage_mowing = detected["starting_point_1_passage_cutting"]
+        assert cable.current_option == "guide_1"
+        assert passage_mowing.is_on
+        boundary_update = [(set_passage, b"\x01\x00"), (set_wire, b"\x01\x01")]
+        if reject_wire:
+            with pytest.raises(HomeAssistantError, match="INVALID_VALUE"):
+                await cable.async_select_option("boundary_left")
+            assert writes == [*boundary_update, (set_passage, b"\x01\x01")]
+            assert cable.current_option == "guide_1"
+            assert passage_mowing.is_on
+        else:
+            await cable.async_select_option("boundary_left")
+            assert writes == boundary_update
+            assert cable.current_option == "boundary_left"
+            assert not passage_mowing.is_on
+            assert not passage_mowing.available
+            with pytest.raises(HomeAssistantError, match="requires a guide wire"):
+                await passage_mowing.async_turn_on()
+            assert writes == boundary_update
+            await cable.async_select_option("guide_1")
+            assert passage_mowing.available
+            await passage_mowing.async_turn_on()
+            assert passage_mowing.is_on
+            assert writes[-2:] == [(set_wire, b"\x01\x02"), (set_passage, b"\x01\x01")]
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_planner_event_updates_named_restriction_and_keeps_raw_code(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
@@ -944,6 +1017,7 @@ async def test_hidden_controls_and_model_specific_write(tmp_path):
             (Command(4706, 2), b"\x02"): b"\x09",
             (Command(4706, 2), b"\x03"): b"\x09",
             (Command(4706, 0), b""): b"\x02\x06",
+            (Command(4706, 8), b"\x01"): b"\x02",
             (Command(4706, 24), b"\x01"): b"\0",
         }
     )
@@ -1336,6 +1410,8 @@ async def test_recent_firmware_keeps_corridor_and_passage_cutting_separate(
         client, "main_node_version", AsyncMock(return_value="40.3_Main-App-P16_29.47")
     )
     client.values[Command(4698, 9), b""] = bytes([23, 1])
+    client.values[Command(4706, 14), b""] = b"\x01"
+    client.values[Command(4706, 8), b"\x01"] = b"\x02"
     client.values[Command(4706, 24), b""] = b"\x06"
     client.values[Command(4706, 26), b"\x01"] = b"\0"
     send = client.command

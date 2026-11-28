@@ -151,6 +151,7 @@ from .lawn_coverage import (
     LawnCoverageSnapshot,
     StartingPointSettings,
     active_proportion,
+    async_change_starting_point_to_boundary,
     async_read_lawn_coverage,
     async_read_lawn_coverage_snapshot,
     async_replace_lawn_coverage,
@@ -1892,7 +1893,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 )
             elif (
                 setting.translation_key
-                in ("starting_point_proportion", "starting_point_enabled")
+                in (
+                    "starting_point_proportion",
+                    "starting_point_enabled",
+                    "starting_point_wire",
+                    "starting_point_passage_cutting",
+                )
                 and actual != value
             ):
                 raise HomeAssistantError(
@@ -1961,6 +1967,33 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 or (setting.translation_key == "starting_point_enabled" and value == 1)
             ):
                 await self._async_validate_lawn_coverage(setting, value)
+            if setting.index is not None and (
+                (setting.translation_key == "starting_point_wire" and value in (0, 1))
+                or (
+                    setting.translation_key == "starting_point_passage_cutting"
+                    and value == 1
+                )
+            ):
+                point_settings = self.starting_point_settings[setting.index]
+                if setting.translation_key == "starting_point_passage_cutting":
+                    wire = point_settings.get("wire")
+                    if (
+                        wire is None
+                        or (wire_id := await self._read(wire.variants[0].read)) < 2
+                        or wire_id not in wire.option_values
+                    ):
+                        raise ValueError("Passage mowing requires a guide wire")
+                elif (passage := point_settings.get("passage_cutting")) is not None:
+                    state = await async_change_starting_point_to_boundary(
+                        self.client, setting, passage, value
+                    )
+                    data = {**self.data, setting.key: value}
+                    if state is None:
+                        data.pop(passage.key, None)
+                    else:
+                        data[passage.key] = state
+                    self.async_set_updated_data(data)
+                    return value
             if (
                 setting.key == "headlight_theme"
                 and variant.availability is not None
@@ -1995,7 +2028,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise ValueError("The end angle must be at or above the start angle")
             await self.client.command(variant.write, payload)
             actual = await self._read(variant.read)
-        except (CommandRejected, MowerConnectionError, ValueError) as err:
+        except (CommandRejected, MowerConnectionError, ValueError, StructError) as err:
             raise HomeAssistantError(f"Could not set {setting.key}: {err}") from err
         self.async_set_updated_data({**self.data, setting.key: actual})
         return actual

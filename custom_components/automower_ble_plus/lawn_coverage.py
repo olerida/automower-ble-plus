@@ -1,6 +1,7 @@
 """Read and update the mower's wired starting points."""
 
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from struct import error as StructError
 
@@ -50,6 +51,72 @@ class LawnCoverageError(ValueError):
         super().__init__(reason)
         self.reason = reason
         self.observed = observed
+
+
+async def _async_read_setting(client: AutomowerClient, setting: Setting) -> int:
+    reading = setting.variants[0].read
+    return reading.decode(await client.command(reading.command, reading.arguments))
+
+
+async def _async_write_checked(
+    client: AutomowerClient,
+    installation: int | None,
+    setting: Setting,
+    expected: int,
+    value: int,
+) -> None:
+    """Change a starting point setting after confirming its current value."""
+    if (
+        installation is not None
+        and await async_active_installation_id(client) != installation
+    ):
+        raise ValueError("The active installation changed during the update")
+    if await _async_read_setting(client, setting) != expected:
+        raise ValueError("The starting point changed during the update")
+    variant = setting.variants[0]
+    await client.command(variant.write, setting.encode(variant, value))
+    if await _async_read_setting(client, setting) != value:
+        raise ValueError("The mower did not confirm the starting point setting")
+
+
+async def async_change_starting_point_to_boundary(
+    client: AutomowerClient, wire: Setting, passage: Setting, value: int
+) -> int | None:
+    """Disable passage mowing before changing an individual point to a boundary."""
+    installation = await async_active_installation_id(client)
+    old_wire = await _async_read_setting(client, wire)
+    try:
+        old_passage = await _async_read_setting(client, passage)
+    except CommandRejected as err:
+        if err.unsupported or err.result in (
+            ResponseResult.OUT_OF_RANGE,
+            ResponseResult.NOT_AVAILABLE,
+        ):
+            old_passage = None
+        else:
+            raise
+    if old_passage == 1:
+        await _async_write_checked(client, installation, passage, 1, 0)
+    elif old_passage not in (None, 0):
+        raise ValueError("The mower returned an invalid passage mowing status")
+    try:
+        await _async_write_checked(client, installation, wire, old_wire, value)
+        if installation != await async_active_installation_id(client):
+            raise ValueError("The active installation changed during the update")
+    except CommandRejected, MowerConnectionError, ValueError, StructError:
+        if (
+            old_passage == 1
+            and old_wire >= 2
+            and old_wire in wire.option_values
+            and client.is_connected()
+        ):
+            with suppress(
+                CommandRejected, MowerConnectionError, ValueError, StructError
+            ):
+                if await _async_read_setting(client, wire) == old_wire:
+                    await _async_write_checked(client, installation, passage, 0, 1)
+        raise
+    return None if old_passage is None else 0
 
 
 def active_proportion(points: LawnCoverage) -> int:
@@ -102,11 +169,8 @@ async def async_read_lawn_coverage_snapshot(
             if field == "passage_cutting" and "wire" not in extras:
                 continue
             variant = setting.variants[0]
-            reading = variant.read
             try:
-                value = reading.decode(
-                    await client.command(reading.command, reading.arguments)
-                )
+                value = await _async_read_setting(client, setting)
                 setting.encode(variant, value)
             except CommandRejected as err:
                 if err.unsupported or err.result in (
@@ -175,24 +239,13 @@ async def _async_apply_changes(
         *enable_passages,
         *enable,
     ):
-        if (
-            installation is not None
-            and await async_active_installation_id(client) != installation
-        ):
-            raise ValueError("The active installation changed during the update")
-        setting = settings[index][field]
-        variant = setting.variants[0]
-        reading = variant.read
-        if reading.decode(
-            await client.command(reading.command, reading.arguments)
-        ) != getattr(confirmed[index], field):
-            raise ValueError("The starting point changed during the update")
-        await client.command(variant.write, setting.encode(variant, value))
-        if (
-            reading.decode(await client.command(reading.command, reading.arguments))
-            != value
-        ):
-            raise ValueError("The mower did not confirm the starting point setting")
+        await _async_write_checked(
+            client,
+            installation,
+            settings[index][field],
+            getattr(confirmed[index], field),
+            value,
+        )
         confirmed[index] = replace(confirmed[index], **{field: value})
 
 

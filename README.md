@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.50** · Individual starting point controls apply the same passage mowing rule as the lawn coverage editor.
 - **v0.49** · Starting point wire choices reflect the mower's boundary and guide capabilities.
 - **v0.48** · Set the wire, follow distance, and systematic passage mowing for compatible starting points.
 - **v0.47** · Save the starting point allocation together from **Configure → Lawn coverage**.

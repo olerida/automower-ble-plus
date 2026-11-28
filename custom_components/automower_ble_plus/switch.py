@@ -31,6 +31,20 @@ class AutomowerSwitch(MowerSettingEntity, SwitchEntity):
     _attr_entity_category = EntityCategory.CONFIG
 
     @property
+    def available(self) -> bool:
+        """Require a reported guide wire before enabling passage mowing."""
+        if (
+            self.setting.translation_key == "starting_point_passage_cutting"
+            and not self.value
+        ):
+            wire = self.coordinator.data.get(
+                f"starting_point_{self.setting.index}_wire"
+            )
+            if wire not in (2, 3, 4):
+                return False
+        return super().available
+
+    @property
     def is_on(self) -> bool | None:
         return None if self.value is None else bool(self.value)
 

@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.50.0
+
+- The individual starting point controls now follow the lawn coverage editor's passage mowing rule. A point following the boundary wire cannot enable systematic passage mowing.
+- Changing a point to the boundary wire turns off passage mowing first. If the mower rejects the wire change, Home Assistant restores the previous passage setting when it can verify that the original guide and installation are still active.
+
 ## v0.49.0
 
 - Lawn coverage offers the boundary wire only when the mower reports boundary search support. The guide list matches the number of guides reported over Bluetooth.
