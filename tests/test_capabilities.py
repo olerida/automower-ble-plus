@@ -293,7 +293,15 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome", ["saved", "rejected", "disconnected", "new_installation"]
+    "outcome",
+    [
+        "saved",
+        "rejected",
+        "route_rejected",
+        "disconnected",
+        "new_installation",
+        "guide",
+    ],
 )
 async def test_lawn_coverage_editor_saves_a_checked_allocation(
     tmp_path, monkeypatch, outcome
@@ -318,6 +326,22 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
     client = FakeAutomower420()
     enabled, proportion = Command(4706, 6), Command(4706, 12)
     set_enabled, set_proportion = Command(4706, 7), Command(4706, 13)
+    wire, distance, passage = Command(4706, 8), Command(4706, 10), Command(4706, 24)
+    set_wire, set_distance, set_passage = (
+        Command(4706, 9),
+        Command(4706, 11),
+        Command(4706, 25),
+    )
+    read_after_write = {
+        set_enabled: enabled,
+        set_proportion: proportion,
+        set_wire: wire,
+        set_distance: distance,
+        set_passage: passage,
+    }
+    client.values[Command(4706, 14), b""] = b"\x01"
+    client.values[wire, b"\x01"] = b"\x01" if outcome == "guide" else b"\x02"
+    client.values[passage, b"\x01"] = b"\x00" if outcome == "guide" else b"\x01"
     site = Command(5900, 12)
     if outcome == "new_installation":
         client.values[Command(5900, 17), b""] = b"\x01"
@@ -332,13 +356,16 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
 
     async def command(operation, payload=b""):
         nonlocal connected
-        if operation not in (set_enabled, set_proportion):
+        if operation not in read_after_write:
             return await send(operation, payload)
         writes.append((operation, payload))
         if outcome == "rejected" and payload == bytes([2, 70]):
             raise CommandRejected(operation, ResponseResult.INVALID_VALUE)
-        read = enabled if operation == set_enabled else proportion
-        client.values[read, payload[:1]] = payload[1:]
+        if outcome == "route_rejected" and operation == set_distance:
+            raise CommandRejected(operation, ResponseResult.INVALID_VALUE)
+        client.values[read_after_write[operation], payload[:1]] = payload[1:]
+        if client.values[wire, b"\x01"][0] < 2:
+            assert client.values[passage, b"\x01"] == b"\x00"
         assert (
             sum(
                 client.values[proportion, bytes([index])][0]
@@ -375,18 +402,40 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
                 "point_2",
                 "point_3",
             }
+            point_forms = {
+                key.schema: {
+                    field.schema: control
+                    for field, control in value.schema.schema.items()
+                }
+                for key, value in form["data_schema"].schema.items()
+            }
+            assert set(point_forms["point_2"]) == {"enabled", "proportion"}
+            assert point_forms["point_1"]["wire"].config["options"] == [
+                "boundary_right",
+                "boundary_left",
+                "guide_1",
+            ]
 
             requested = {
-                "point_1": {"enabled": True, "proportion": 30},
+                "point_1": {
+                    "enabled": True,
+                    "proportion": 30,
+                    "wire": "guide_1" if outcome == "guide" else "boundary_left",
+                    "distance": 350,
+                    "passage_cutting": True,
+                },
                 "point_2": {"enabled": True, "proportion": 70},
                 "point_3": {"enabled": False, "proportion": 100},
             }
             excessive = {**requested, "point_1": {"enabled": True, "proportion": 50}}
             invalid = await options.async_configure(flow_id, excessive)
             assert invalid["errors"] == {"base": "lawn_coverage_total"}
-            fractional = {**requested, "point_1": {"enabled": True, "proportion": 29.5}}
+            fractional = {
+                **requested,
+                "point_1": {**requested["point_1"], "distance": 349.5},
+            }
             invalid = await options.async_configure(flow_id, fractional)
-            assert invalid["errors"] == {"base": "lawn_coverage_whole_percentage"}
+            assert invalid["errors"] == {"base": "lawn_coverage_whole_numbers"}
             assert not writes
 
             if outcome == "new_installation":
@@ -396,10 +445,36 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
                 (set_proportion, bytes([1, 30])),
                 (set_proportion, bytes([2, 70])),
             ]
-            if outcome == "saved":
+            route_writes = [
+                (set_passage, b"\x01\x00"),
+                (set_wire, b"\x01\x01"),
+                (set_distance, b"\x01" + U16.pack(350)),
+            ]
+            if outcome in ("saved", "guide"):
                 assert result["reason"] == "lawn_coverage_saved"
-                assert writes == expected
+                if outcome == "guide":
+                    route_writes = [
+                        (set_wire, b"\x01\x02"),
+                        (set_distance, b"\x01" + U16.pack(350)),
+                        (set_passage, b"\x01\x01"),
+                    ]
+                assert writes == [*expected, *route_writes]
                 assert entry.runtime_data.data["starting_point_2_proportion"] == 70
+                assert entry.runtime_data.data["starting_point_1_distance"] == 350
+                assert entry.runtime_data.data["starting_point_1_passage_cutting"] == (
+                    outcome == "guide"
+                )
+            elif outcome == "route_rejected":
+                assert result["errors"] == {"base": "lawn_coverage_failed"}
+                assert writes == [
+                    *expected,
+                    *route_writes,
+                    (set_proportion, bytes([2, 30])),
+                    (set_proportion, bytes([1, 70])),
+                    (set_wire, b"\x01\x02"),
+                    (set_passage, b"\x01\x01"),
+                ]
+                assert entry.runtime_data.data["starting_point_1_distance"] == 150
             elif outcome == "rejected":
                 assert result["errors"] == {"base": "lawn_coverage_failed"}
                 assert writes == [*expected, (set_proportion, bytes([1, 70]))]

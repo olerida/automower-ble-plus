@@ -144,9 +144,11 @@ from .identity import (
     encode_mower_name,
 )
 from .lawn_coverage import (
+    OPTIONAL_FIELDS,
     LawnCoverage,
     LawnCoverageError,
     LawnCoverageSnapshot,
+    StartingPointSettings,
     active_proportion,
     async_read_lawn_coverage,
     async_read_lawn_coverage_snapshot,
@@ -448,6 +450,22 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             if setting.translation_key == "starting_point_enabled"
             and setting.index is not None
         )
+
+    @property
+    def starting_point_settings(self) -> StartingPointSettings:
+        """Return the model's available settings for each starting point."""
+        points: StartingPointSettings = {
+            index: {} for index in self._starting_point_indexes
+        }
+        for setting in self.settings:
+            if (
+                setting.index in points
+                and setting.translation_key is not None
+                and setting.translation_key.startswith("starting_point_")
+            ):
+                field = setting.translation_key.removeprefix("starting_point_")
+                points[setting.index][field] = setting
+        return points
 
     @property
     def can_edit_lawn_coverage(self) -> bool:
@@ -2009,7 +2027,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             try:
                 await self._async_connect()
                 return await async_read_lawn_coverage_snapshot(
-                    self.client, self._starting_point_indexes
+                    self.client, self.starting_point_settings
                 )
             except (
                 CommandRejected,
@@ -2031,7 +2049,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             try:
                 await self._async_connect()
                 outcome = await async_replace_lawn_coverage(
-                    self.client, self._starting_point_indexes, original, requested
+                    self.client, self.starting_point_settings, original, requested
                 )
             except LawnCoverageError as err:
                 if err.observed is not None:
@@ -2052,8 +2070,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
     def _async_publish_lawn_coverage(self, coverage: LawnCoverage) -> None:
         data = dict(self.data)
         for index, point in coverage.items():
-            data[f"starting_point_{index}_enabled"] = int(point.enabled)
-            data[f"starting_point_{index}_proportion"] = point.proportion
+            for field in ("enabled", "proportion", *OPTIONAL_FIELDS):
+                if (value := getattr(point, field)) is not None:
+                    data[f"starting_point_{index}_{field}"] = int(value)
         self.async_set_updated_data(data)
 
     @property

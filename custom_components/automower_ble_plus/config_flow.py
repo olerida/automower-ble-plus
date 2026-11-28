@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from dataclasses import replace
 from pathlib import Path
 from struct import error as StructError
 from uuid import UUID
@@ -19,7 +20,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD, CONF_PIN
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import section
+from homeassistant.data_entry_flow import Required, section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
@@ -28,7 +29,6 @@ from .features import GET_BATTERY, GET_MODEL, MODEL, U8
 from .lawn_coverage import (
     LawnCoverageError,
     LawnCoverageSnapshot,
-    StartingPointAllocation,
     active_proportion,
 )
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
@@ -235,7 +235,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         return await getattr(self, f"async_step_{step}")()
 
     async def async_step_lawn_coverage(self, user_input=None) -> ConfigFlowResult:
-        """Edit the enabled points and percentages together."""
+        """Edit the active installation's settings for each starting point."""
         entry = self.config_entry
         if (
             entry.state is not ConfigEntryState.LOADED
@@ -253,21 +253,36 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         snapshot = self._lawn_coverage_snapshot
         if not snapshot.points:
             return self.async_abort(reason="lawn_coverage_unavailable")
+        settings = coordinator.starting_point_settings
         errors = {}
         if user_input is not None:
             if any(
-                not float(fields["proportion"]).is_integer()
+                not float(fields[field]).is_integer()
                 for fields in user_input.values()
+                for field in ("proportion", "distance")
+                if field in fields
             ):
-                errors["base"] = "lawn_coverage_whole_percentage"
+                errors["base"] = "lawn_coverage_whole_numbers"
             else:
-                requested = {
-                    index: StartingPointAllocation(
-                        user_input[f"point_{index}"]["enabled"],
-                        int(user_input[f"point_{index}"]["proportion"]),
+                requested = {}
+                for index, point in snapshot.points.items():
+                    values = user_input[f"point_{index}"]
+                    wire = point.wire
+                    if "wire" in values:
+                        wire = settings[index]["wire"].options.index(values["wire"])
+                    passage = values.get("passage_cutting", point.passage_cutting)
+                    if wire in (0, 1) and wire != point.wire and passage is not None:
+                        passage = False
+                    requested[index] = replace(
+                        point,
+                        enabled=values["enabled"],
+                        proportion=int(values["proportion"]),
+                        wire=wire,
+                        distance=int(values["distance"])
+                        if "distance" in values
+                        else point.distance,
+                        passage_cutting=passage,
                     )
-                    for index in snapshot.points
-                }
                 try:
                     await coordinator.async_replace_lawn_coverage(snapshot, requested)
                 except LawnCoverageError as err:
@@ -297,19 +312,53 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         for index, point in snapshot.points.items():
             name = f"point_{index}"
             suggested = (user_input or {}).get(name, {})
-            fields[vol.Required(name)] = section(
-                vol.Schema(
-                    {
-                        vol.Required(
-                            "enabled", default=suggested.get("enabled", point.enabled)
-                        ): selector.BooleanSelector(),
-                        vol.Required(
-                            "proportion",
-                            default=suggested.get("proportion", point.proportion),
-                        ): percentage,
-                    }
+            point_fields = {
+                vol.Required(
+                    "enabled", default=suggested.get("enabled", point.enabled)
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    "proportion", default=suggested.get("proportion", point.proportion)
+                ): percentage,
+            }
+            if point.wire is not None:
+                options = settings[index]["wire"].options
+                point_fields[
+                    vol.Required(
+                        "wire", default=suggested.get("wire", options[point.wire])
+                    )
+                ] = selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(options), translation_key="lawn_coverage_wire"
+                    )
                 )
-            )
+            if point.distance is not None:
+                distance = settings[index]["distance"]
+                point_fields[
+                    vol.Required(
+                        "distance", default=suggested.get("distance", point.distance)
+                    )
+                ] = selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=distance.minimum,
+                        max=distance.maximum,
+                        step=distance.step,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement=distance.unit,
+                    )
+                )
+            if point.passage_cutting is not None:
+                point_fields[
+                    Required(
+                        "passage_cutting",
+                        default=suggested.get("passage_cutting", point.passage_cutting),
+                        visible={
+                            "field": "wire",
+                            "operator": "in",
+                            "value": list(settings[index]["wire"].options[2:]),
+                        },
+                    )
+                ] = selector.BooleanSelector()
+            fields[vol.Required(name)] = section(vol.Schema(point_fields))
         return self.async_show_form(
             step_id="lawn_coverage",
             data_schema=vol.Schema(fields),

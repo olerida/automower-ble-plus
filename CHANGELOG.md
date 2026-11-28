@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.48.0
+
+- In **Configure → Lawn coverage**, choose the wire and follow distance for each supported starting point alongside its departure percentage.
+- Systematic passage mowing is available with a guide wire on compatible mowers. Selecting a boundary wire turns it off for that point.
+
 ## v0.47.0
 
 - Open **Configure → Lawn coverage** to edit the enabled starting points and their departure percentages together on supported mowers.

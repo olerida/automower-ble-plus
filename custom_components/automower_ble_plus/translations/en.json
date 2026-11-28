@@ -56,41 +56,56 @@
       },
       "lawn_coverage": {
         "title": "Lawn coverage",
-        "description": "Set the starting point percentages for {name}. Active points currently account for {active_percentage}% of departures. The total for active points can be up to 100%.",
+        "description": "Set the starting points for {name}. Active points currently account for {active_percentage}% of departures. Their total can be up to 100%. Choose a guide wire to use systematic passage mowing.",
         "sections": {
           "point_1": {
             "name": "Starting point 1",
             "data": {
               "enabled": "Enabled",
-              "proportion": "Share of departures"
+              "proportion": "Share of departures",
+              "wire": "Wire to follow",
+              "distance": "Distance to follow the wire",
+              "passage_cutting": "Systematic passage mowing"
             }
           },
           "point_2": {
             "name": "Starting point 2",
             "data": {
               "enabled": "Enabled",
-              "proportion": "Share of departures"
+              "proportion": "Share of departures",
+              "wire": "Wire to follow",
+              "distance": "Distance to follow the wire",
+              "passage_cutting": "Systematic passage mowing"
             }
           },
           "point_3": {
             "name": "Starting point 3",
             "data": {
               "enabled": "Enabled",
-              "proportion": "Share of departures"
+              "proportion": "Share of departures",
+              "wire": "Wire to follow",
+              "distance": "Distance to follow the wire",
+              "passage_cutting": "Systematic passage mowing"
             }
           },
           "point_4": {
             "name": "Starting point 4",
             "data": {
               "enabled": "Enabled",
-              "proportion": "Share of departures"
+              "proportion": "Share of departures",
+              "wire": "Wire to follow",
+              "distance": "Distance to follow the wire",
+              "passage_cutting": "Systematic passage mowing"
             }
           },
           "point_5": {
             "name": "Starting point 5",
             "data": {
               "enabled": "Enabled",
-              "proportion": "Share of departures"
+              "proportion": "Share of departures",
+              "wire": "Wire to follow",
+              "distance": "Distance to follow the wire",
+              "passage_cutting": "Systematic passage mowing"
             }
           }
         }
@@ -187,7 +202,7 @@
     "error": {
       "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
       "lawn_coverage_total": "The starting point percentages for active points must add up to 100% or less.",
-      "lawn_coverage_whole_percentage": "Enter a whole percentage for each starting point.",
+      "lawn_coverage_whole_numbers": "Enter whole numbers for distance and departure percentages.",
       "lawn_coverage_failed": "The mower could not save the lawn coverage settings. Check the Bluetooth connection and try again.",
       "confirmation_required": "Confirm that you want to reset this mower.",
       "connect_pairings_confirmation_required": "Confirm removal of all paired Automower Connect accounts.",
@@ -1704,6 +1719,15 @@
     }
   },
   "selector": {
+    "lawn_coverage_wire": {
+      "options": {
+        "boundary_right": "Boundary wire, right",
+        "boundary_left": "Boundary wire, left",
+        "guide_1": "Guide 1",
+        "guide_2": "Guide 2",
+        "guide_3": "Guide 3"
+      }
+    },
     "epos_boundary_target": {
       "options": {
         "boundary_wire": "Boundary wire",

@@ -1,4 +1,4 @@
-"""Read and update the allocation of departures to wired starting points."""
+"""Read and update the mower's wired starting points."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -9,10 +9,9 @@ from automower_ble.protocol import ResponseResult
 from .features import (
     GET_STARTING_POINT_ENABLED,
     GET_STARTING_POINT_PROPORTION,
-    SET_STARTING_POINT_ENABLED,
-    SET_STARTING_POINT_PROPORTION,
     U8,
     Reading,
+    Setting,
 )
 from .sites import async_active_installation_id
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
@@ -20,13 +19,18 @@ from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 
 @dataclass(frozen=True, slots=True)
 class StartingPointAllocation:
-    """Whether a starting point is enabled and how often the mower uses it."""
+    """The reported settings for one starting point."""
 
     enabled: bool
     proportion: int
+    distance: int | None = None
+    wire: int | None = None
+    passage_cutting: bool | None = None
 
 
 type LawnCoverage = dict[int, StartingPointAllocation]
+type StartingPointSettings = dict[int, dict[str, Setting]]
+OPTIONAL_FIELDS = ("wire", "distance", "passage_cutting")
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,11 +89,36 @@ async def async_read_lawn_coverage(
 
 
 async def async_read_lawn_coverage_snapshot(
-    client: AutomowerClient, indexes: tuple[int, ...]
+    client: AutomowerClient, settings: StartingPointSettings
 ) -> LawnCoverageSnapshot:
     """Capture points with the installation they belong to."""
     installation = await async_active_installation_id(client)
-    points = await async_read_lawn_coverage(client, indexes)
+    points = await async_read_lawn_coverage(client, settings)
+    for index, point in points.items():
+        extras = {}
+        for field in OPTIONAL_FIELDS:
+            if (setting := settings[index].get(field)) is None:
+                continue
+            if field == "passage_cutting" and "wire" not in extras:
+                continue
+            variant = setting.variants[0]
+            reading = variant.read
+            try:
+                value = reading.decode(
+                    await client.command(reading.command, reading.arguments)
+                )
+                setting.encode(variant, value)
+            except CommandRejected as err:
+                if err.unsupported or err.result in (
+                    ResponseResult.OUT_OF_RANGE,
+                    ResponseResult.NOT_AVAILABLE,
+                ):
+                    continue
+                raise
+            except ValueError:
+                continue
+            extras[field] = bool(value) if field == "passage_cutting" else value
+        points[index] = replace(point, **extras)
     if installation != await async_active_installation_id(client):
         raise LawnCoverageError("lawn_coverage_changed")
     return LawnCoverageSnapshot(installation, points)
@@ -97,11 +126,12 @@ async def async_read_lawn_coverage_snapshot(
 
 async def _async_apply_changes(
     client: AutomowerClient,
+    settings: StartingPointSettings,
     installation: int | None,
     confirmed: LawnCoverage,
     requested: LawnCoverage,
 ) -> None:
-    """Apply changes in an order that frees shares before allocating them."""
+    """Free shares first and change wires with passage mowing turned off."""
     disable = [
         (index, "enabled", False)
         for index in confirmed
@@ -114,36 +144,61 @@ async def _async_apply_changes(
         )
         if requested[index].proportion != confirmed[index].proportion
     ]
+    disable_passages = [
+        (index, "passage_cutting", False)
+        for index in confirmed
+        if confirmed[index].passage_cutting
+        and requested[index].passage_cutting is False
+    ]
+    route = [
+        (index, field, getattr(requested[index], field))
+        for index in confirmed
+        for field in ("wire", "distance")
+        if getattr(requested[index], field) != getattr(confirmed[index], field)
+    ]
+    enable_passages = [
+        (index, "passage_cutting", True)
+        for index in confirmed
+        if requested[index].passage_cutting
+        and confirmed[index].passage_cutting is False
+    ]
     enable = [
         (index, "enabled", True)
         for index in confirmed
         if requested[index].enabled and not confirmed[index].enabled
     ]
-    for index, field, value in (*disable, *proportions, *enable):
+    for index, field, value in (
+        *disable,
+        *proportions,
+        *disable_passages,
+        *route,
+        *enable_passages,
+        *enable,
+    ):
         if (
             installation is not None
             and await async_active_installation_id(client) != installation
         ):
             raise ValueError("The active installation changed during the update")
-        if field == "enabled":
-            read, write = GET_STARTING_POINT_ENABLED, SET_STARTING_POINT_ENABLED
-        else:
-            read, write = GET_STARTING_POINT_PROPORTION, SET_STARTING_POINT_PROPORTION
-        args = U8.pack(index)
-        reading = Reading(read, U8, args)
-        if reading.decode(await client.command(read, args)) != getattr(
-            confirmed[index], field
-        ):
+        setting = settings[index][field]
+        variant = setting.variants[0]
+        reading = variant.read
+        if reading.decode(
+            await client.command(reading.command, reading.arguments)
+        ) != getattr(confirmed[index], field):
             raise ValueError("The starting point changed during the update")
-        await client.command(write, args + U8.pack(value))
-        if reading.decode(await client.command(read, args)) != value:
+        await client.command(variant.write, setting.encode(variant, value))
+        if (
+            reading.decode(await client.command(reading.command, reading.arguments))
+            != value
+        ):
             raise ValueError("The mower did not confirm the starting point setting")
         confirmed[index] = replace(confirmed[index], **{field: value})
 
 
 async def async_replace_lawn_coverage(
     client: AutomowerClient,
-    indexes: tuple[int, ...],
+    settings: StartingPointSettings,
     original: LawnCoverageSnapshot,
     requested: LawnCoverage,
 ) -> LawnCoverageSnapshot:
@@ -154,31 +209,49 @@ async def async_replace_lawn_coverage(
         raise ValueError("Choose percentages from 0 to 100 for the points shown")
     if active_proportion(requested) > 100:
         raise LawnCoverageError("lawn_coverage_total")
-    before = await async_read_lawn_coverage_snapshot(client, indexes)
+    for index, point in requested.items():
+        old = original.points[index]
+        for field in OPTIONAL_FIELDS:
+            value = getattr(point, field)
+            if (value is None) != (getattr(old, field) is None):
+                raise ValueError("Choose from the starting point settings shown")
+            if value is not None:
+                setting = settings[index][field]
+                setting.encode(setting.variants[0], value)
+        if (
+            point.wire in (0, 1)
+            and point.passage_cutting
+            and (point.wire != old.wire or point.passage_cutting != old.passage_cutting)
+        ):
+            raise ValueError("Passage mowing requires a guide wire")
+    before = await async_read_lawn_coverage_snapshot(client, settings)
     if before != original:
         raise LawnCoverageError("lawn_coverage_changed", before)
     current = dict(before.points)
     try:
-        await _async_apply_changes(client, before.installation_id, current, requested)
-        verified = await async_read_lawn_coverage_snapshot(client, indexes)
+        await _async_apply_changes(
+            client, settings, before.installation_id, current, requested
+        )
+        verified = await async_read_lawn_coverage_snapshot(client, settings)
         if verified == LawnCoverageSnapshot(before.installation_id, requested):
             return verified
     except (CommandRejected, MowerConnectionError, ValueError, StructError) as err:
         if not client.is_connected():
             raise LawnCoverageError("lawn_coverage_unconfirmed") from err
         try:
-            observed = await async_read_lawn_coverage_snapshot(client, indexes)
+            observed = await async_read_lawn_coverage_snapshot(client, settings)
             if (
                 observed == LawnCoverageSnapshot(before.installation_id, current)
                 and active_proportion(original.points) <= 100
             ):
                 await _async_apply_changes(
                     client,
+                    settings,
                     before.installation_id,
                     dict(observed.points),
                     original.points,
                 )
-                observed = await async_read_lawn_coverage_snapshot(client, indexes)
+                observed = await async_read_lawn_coverage_snapshot(client, settings)
         except CommandRejected, MowerConnectionError, ValueError, StructError:
             observed = None
         reason = (

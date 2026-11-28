@@ -56,41 +56,56 @@
       },
       "lawn_coverage": {
         "title": "Cobertura del césped",
-        "description": "Configura los porcentajes de salida de {name}. Los puntos activos representan el {active_percentage}% de las salidas. Su suma puede llegar al 100%.",
+        "description": "Configura los puntos de inicio de {name}. Los puntos activos suman actualmente el {active_percentage}% de las salidas. Su total puede llegar al 100%. Elige un cable guía para usar el corte sistemático de pasillos.",
         "sections": {
           "point_1": {
             "name": "Punto de inicio 1",
             "data": {
               "enabled": "Activado",
-              "proportion": "Porcentaje de salidas"
+              "proportion": "Porcentaje de salidas",
+              "wire": "Cable que debe seguir",
+              "distance": "Distancia que debe seguir el cable",
+              "passage_cutting": "Corte sistemático de pasillos"
             }
           },
           "point_2": {
             "name": "Punto de inicio 2",
             "data": {
               "enabled": "Activado",
-              "proportion": "Porcentaje de salidas"
+              "proportion": "Porcentaje de salidas",
+              "wire": "Cable que debe seguir",
+              "distance": "Distancia que debe seguir el cable",
+              "passage_cutting": "Corte sistemático de pasillos"
             }
           },
           "point_3": {
             "name": "Punto de inicio 3",
             "data": {
               "enabled": "Activado",
-              "proportion": "Porcentaje de salidas"
+              "proportion": "Porcentaje de salidas",
+              "wire": "Cable que debe seguir",
+              "distance": "Distancia que debe seguir el cable",
+              "passage_cutting": "Corte sistemático de pasillos"
             }
           },
           "point_4": {
             "name": "Punto de inicio 4",
             "data": {
               "enabled": "Activado",
-              "proportion": "Porcentaje de salidas"
+              "proportion": "Porcentaje de salidas",
+              "wire": "Cable que debe seguir",
+              "distance": "Distancia que debe seguir el cable",
+              "passage_cutting": "Corte sistemático de pasillos"
             }
           },
           "point_5": {
             "name": "Punto de inicio 5",
             "data": {
               "enabled": "Activado",
-              "proportion": "Porcentaje de salidas"
+              "proportion": "Porcentaje de salidas",
+              "wire": "Cable que debe seguir",
+              "distance": "Distancia que debe seguir el cable",
+              "passage_cutting": "Corte sistemático de pasillos"
             }
           }
         }
@@ -187,7 +202,7 @@
     "error": {
       "lawn_coverage_changed": "Han cambiado los puntos de inicio o la instalación activa. Revisa los ajustes actualizados antes de guardar.",
       "lawn_coverage_total": "Los porcentajes de los puntos activos deben sumar como máximo el 100%.",
-      "lawn_coverage_whole_percentage": "Introduce un porcentaje entero para cada punto de inicio.",
+      "lawn_coverage_whole_numbers": "Introduce números enteros para la distancia y los porcentajes de salida.",
       "lawn_coverage_failed": "El cortacésped no ha podido guardar la cobertura. Comprueba la conexión Bluetooth y vuelve a intentarlo.",
       "confirmation_required": "Confirma que quieres restablecer los ajustes de este cortacésped.",
       "connect_pairings_confirmation_required": "Confirma que quieres desvincular todas las cuentas de Automower Connect.",
@@ -1704,6 +1719,15 @@
     }
   },
   "selector": {
+    "lawn_coverage_wire": {
+      "options": {
+        "boundary_right": "Cable delimitador derecho",
+        "boundary_left": "Cable delimitador izquierdo",
+        "guide_1": "Guía 1",
+        "guide_2": "Guía 2",
+        "guide_3": "Guía 3"
+      }
+    },
     "epos_boundary_target": {
       "options": {
         "boundary_wire": "Cable delimitador",
