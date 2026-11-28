@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.46.0
+
+- Lawn coverage now checks the mower's current starting point percentages before changing a percentage or enabling a point. Active points can use up to 100% of departures in total.
+- Set percentages for inactive points in advance. When a change would exceed the active total, Home Assistant reports how much is available for that point.
+
 ## v0.45.0
 
 - The Home Assistant setup dialog shows the release highlights for the installed version. The Marketplace release and the setup dialog use the same changelog entry.

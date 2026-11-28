@@ -103,6 +103,8 @@ from .features import (
     GET_FIRMWARE,
     GET_GUIDE_COUNT,
     GET_MODEL,
+    GET_STARTING_POINT_ENABLED,
+    GET_STARTING_POINT_PROPORTION,
     GET_STATE,
     GET_STATISTICS,
     MINIMUM_LEGACY_BOUNDARY_CORRIDOR,
@@ -1831,6 +1833,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise HomeAssistantError(
                     "The mower did not confirm its automatic clock mode"
                 )
+            elif (
+                setting.translation_key
+                in ("starting_point_proportion", "starting_point_enabled")
+                and actual != value
+            ):
+                raise HomeAssistantError(
+                    "The mower did not confirm the starting point setting"
+                )
             elif setting.key in (
                 "automatic_height_reduction",
                 "cutting_height",
@@ -1889,6 +1899,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         try:
             await self._async_connect()
             payload = setting.encode(variant, value)
+            if setting.index is not None and (
+                setting.translation_key == "starting_point_proportion"
+                or (setting.translation_key == "starting_point_enabled" and value == 1)
+            ):
+                await self._async_validate_lawn_coverage(setting, value)
             if (
                 setting.key == "headlight_theme"
                 and variant.availability is not None
@@ -1927,6 +1942,51 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             raise HomeAssistantError(f"Could not set {setting.key}: {err}") from err
         self.async_set_updated_data({**self.data, setting.key: actual})
         return actual
+
+    async def _async_validate_lawn_coverage(self, setting: Setting, value: int) -> None:
+        """Check the proposed allocation against each live enabled starting point."""
+        index = setting.index
+        assert index is not None
+        arguments = U8.pack(index)
+        if setting.translation_key == "starting_point_proportion":
+            enabled = await self._read(
+                Reading(GET_STARTING_POINT_ENABLED, U8, arguments)
+            )
+            if enabled == 0:
+                return
+            if enabled != 1:
+                raise ValueError("The mower returned an invalid starting point status")
+            proposed = value
+        else:
+            proposed = await self._read(
+                Reading(GET_STARTING_POINT_PROPORTION, U8, arguments)
+            )
+
+        allocated = 0
+        for point in self.settings:
+            if (
+                point.translation_key != "starting_point_enabled"
+                or point.index == index
+            ):
+                continue
+            reader = point.variants[0].read
+            try:
+                enabled = await self._read(reader)
+            except CommandRejected as err:
+                if err.unsupported or err.result == ResponseResult.OUT_OF_RANGE:
+                    continue
+                raise
+            if enabled == 1:
+                proportion = await self._read(
+                    Reading(GET_STARTING_POINT_PROPORTION, U8, reader.arguments)
+                )
+                allocated += proportion
+            elif enabled != 0:
+                raise ValueError("The mower returned an invalid starting point status")
+        if proposed + allocated > 100:
+            raise ValueError(
+                f"Active starting points can use at most 100% in total. This point can use {max(0, 100 - allocated)}%"
+            )
 
     @property
     def _configured_pin(self) -> int | None:

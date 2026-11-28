@@ -192,6 +192,106 @@ async def test_setup_forms_show_highlights_from_the_installed_package(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("model_id", [(5, 0), (28, 2)])
+async def test_lawn_coverage_uses_live_active_starting_point_allocations(
+    tmp_path, monkeypatch, model_id
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = FakeAutomower420()
+    coordinator.client = client
+    if model_id == (28, 2):
+        monkeypatch.setattr(
+            client,
+            "main_node_version",
+            AsyncMock(return_value="40.3_Main-App-P16_81.4"),
+        )
+    client.values[Command(4698, 9), b""] = bytes(model_id)
+    enabled, set_enabled = Command(4706, 6), Command(4706, 7)
+    proportion, set_proportion = Command(4706, 12), Command(4706, 13)
+    for index, active, share in ((1, 1, 60), (2, 1, 30), (3, 0, 75), (4, 0, 100)):
+        client.values[enabled, bytes([index])] = bytes([active])
+        client.values[proportion, bytes([index])] = bytes([share])
+    send = client.command
+    writes = []
+    clamp = False
+
+    async def command(operation, payload=b""):
+        if operation in (set_enabled, set_proportion):
+            writes.append((operation, payload))
+            index, value = payload
+            reading = enabled if operation == set_enabled else proportion
+            client.values[reading, bytes([index])] = bytes(
+                [value - 1 if clamp else value]
+            )
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        for platform in (number, switch):
+            await platform.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        controls = {entity.key: entity for entity in entities}
+        first = controls["starting_point_1_enabled"]
+        second = controls["starting_point_2_proportion"]
+        third = controls["starting_point_3_proportion"]
+        third_enabled = controls["starting_point_3_enabled"]
+        with pytest.raises(HomeAssistantError, match="This point can use 40%"):
+            await second.async_set_native_value(50)
+        assert not writes
+
+        await third.async_set_native_value(80)
+        assert writes == [(set_proportion, b"\x03\x50")]
+        with pytest.raises(HomeAssistantError, match="This point can use 10%"):
+            await third_enabled.async_turn_on()
+        assert not third_enabled.is_on
+
+        # A change made on the mower must take precedence over cached readings.
+        client.values[proportion, b"\x01"] = b"\x50"
+        with pytest.raises(HomeAssistantError, match="This point can use 20%"):
+            await second.async_set_native_value(25)
+        client.values[enabled, b"\x01"] = b"\x02"
+        with pytest.raises(HomeAssistantError, match="invalid starting point status"):
+            await second.async_set_native_value(20)
+        client.values[enabled, b"\x01"] = b"\x01"
+        assert len(writes) == 1
+
+        await first.async_turn_off()
+        await second.async_set_native_value(20)
+        await third_enabled.async_turn_on()
+        assert third_enabled.is_on
+        assert second.native_value + third.native_value == 100
+        assert writes[-1] == (set_enabled, b"\x03\x01")
+
+        clamp = True
+        with pytest.raises(
+            HomeAssistantError, match="did not confirm the starting point setting"
+        ):
+            await third.async_set_native_value(70)
+        assert third.native_value == 69
+        clamp = False
+        # Both requests fit the original allocation, but only one fits after the first write.
+        results = await asyncio.gather(
+            second.async_set_native_value(30),
+            third.async_set_native_value(80),
+            return_exceptions=True,
+        )
+        assert results.count(None) == 1
+        assert sum(isinstance(result, HomeAssistantError) for result in results) == 1
+        assert second.native_value + third.native_value <= 100
+        if model_id == (28, 2):
+            assert "starting_point_4_enabled" not in controls
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_planner_event_updates_named_restriction_and_keeps_raw_code(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
