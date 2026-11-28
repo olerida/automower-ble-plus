@@ -269,7 +269,10 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                     values = user_input[f"point_{index}"]
                     wire = point.wire
                     if "wire" in values:
-                        wire = settings[index]["wire"].options.index(values["wire"])
+                        wire_setting = settings[index]["wire"]
+                        wire = wire_setting.option_values[
+                            wire_setting.options.index(values["wire"])
+                        ]
                     passage = values.get("passage_cutting", point.passage_cutting)
                     if wire in (0, 1) and wire != point.wire and passage is not None:
                         passage = False
@@ -321,10 +324,12 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                 ): percentage,
             }
             if point.wire is not None:
-                options = settings[index]["wire"].options
+                wire_setting = settings[index]["wire"]
+                options = wire_setting.options
+                wire_index = wire_setting.option_values.index(point.wire)
                 point_fields[
                     vol.Required(
-                        "wire", default=suggested.get("wire", options[point.wire])
+                        "wire", default=suggested.get("wire", options[wire_index])
                     )
                 ] = selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -354,7 +359,13 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                         visible={
                             "field": "wire",
                             "operator": "in",
-                            "value": list(settings[index]["wire"].options[2:]),
+                            "value": [
+                                option
+                                for value, option in zip(
+                                    wire_setting.option_values, options, strict=True
+                                )
+                                if value >= 2
+                            ],
                         },
                     )
                 ] = selector.BooleanSelector()

@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.49** · Starting point wire choices reflect the mower's boundary and guide capabilities.
 - **v0.48** · Set the wire, follow distance, and systematic passage mowing for compatible starting points.
 - **v0.47** · Save the starting point allocation together from **Configure → Lawn coverage**.
 - **v0.46** · Check the live lawn coverage allocation before changing starting point percentages.

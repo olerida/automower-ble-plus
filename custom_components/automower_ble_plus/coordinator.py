@@ -103,6 +103,7 @@ from .features import (
     GET_FIRMWARE,
     GET_GUIDE_COUNT,
     GET_MODEL,
+    GET_SEARCH_TYPE_AVAILABLE,
     GET_STARTING_POINT_ENABLED,
     GET_STARTING_POINT_PROPORTION,
     GET_STATE,
@@ -828,6 +829,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
 
     async def _async_setup(self) -> None:
         guide_count = None
+        boundary_search = False
         node_version = None
         serial_number = None
         try:
@@ -846,6 +848,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     guide_count = min(await self._read(Reading(GET_GUIDE_COUNT, U8)), 3)
                 except CommandRejected, MowerConnectionError, ValueError:
                     pass
+                if guide_count and self.client.is_connected():
+                    with suppress(CommandRejected, MowerConnectionError, ValueError):
+                        boundary_search = (
+                            await self._read(
+                                Reading(GET_SEARCH_TYPE_AVAILABLE, U8, b"\x00")
+                            )
+                            == 1
+                        )
                 if self.client.is_connected():
                     try:
                         serial_number = await self._read(
@@ -884,6 +894,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             guide_count,
             self.firmware_profile,
             has_pin=self._configured_pin is not None,
+            boundary_search=boundary_search,
         )
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, self.address)},

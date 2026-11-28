@@ -32,6 +32,7 @@ GET_BATTERY = Command(4106, 20)
 GET_POSITION_AVAILABLE = Command(5264, 4)
 GET_POSITION = Command(5264, 0)
 GET_GUIDE_COUNT = Command(4706, 14)
+GET_SEARCH_TYPE_AVAILABLE = Command(4708, 0)
 GET_STARTING_POINT_ENABLED = Command(4706, 6)
 SET_STARTING_POINT_ENABLED = Command(4706, 7)
 GET_STARTING_POINT_PROPORTION = Command(4706, 12)
@@ -215,6 +216,7 @@ def settings_for_model(
     limits: FirmwareProfile | None = None,
     *,
     has_pin: bool = False,
+    boundary_search: bool = False,
 ) -> tuple[Setting, ...]:
     """Select settings with verified value ranges for this mower model."""
     bounds = BOUNDARY_RANGES.get(model)
@@ -384,7 +386,7 @@ def settings_for_model(
                 "%",
             ),
         ]
-        if limits is not None and limits.passage_cutting_read:
+        if guide_count != 0 and limits is not None and limits.passage_cutting_read:
             opcode = limits.passage_cutting_read
             point_settings.append(("passage_cutting", opcode, opcode + 1, U8, 1, None))
         for name, get, set_, codec, maximum, unit in point_settings:
@@ -398,22 +400,26 @@ def settings_for_model(
                     index=index,
                 )
             )
-        if guide_count is not None:
+        if guide_count:
+            first_wire = 0 if boundary_search else 2
+            wire_values = tuple(range(first_wire, 2 + guide_count))
             wire_options = (
                 "boundary_right",
                 "boundary_left",
                 "guide_1",
                 "guide_2",
                 "guide_3",
-            )[: 2 + guide_count]
+            )[first_wire : 2 + guide_count]
             settings.append(
                 Setting(
                     f"starting_point_{index}_wire",
                     (_variant(4706, 8, 9, arguments=U8.pack(index)),),
                     options=wire_options,
-                    maximum=len(wire_options) - 1,
+                    minimum=wire_values[0],
+                    maximum=wire_values[-1],
                     translation_key="starting_point_wire",
                     index=index,
+                    option_values=wire_values,
                 )
             )
     for search_type, key in enumerate(
@@ -422,7 +428,15 @@ def settings_for_model(
         settings.append(
             Setting(
                 f"station_search_{key}",
-                (_variant(4708, 1, 2, available=0, arguments=U8.pack(search_type)),),
+                (
+                    _variant(
+                        4708,
+                        1,
+                        2,
+                        available=GET_SEARCH_TYPE_AVAILABLE.operation,
+                        arguments=U8.pack(search_type),
+                    ),
+                ),
             )
         )
         if key != "direct":
@@ -434,7 +448,7 @@ def settings_for_model(
                             4708,
                             3,
                             4,
-                            available=0,
+                            available=GET_SEARCH_TYPE_AVAILABLE.operation,
                             codec=U32,
                             arguments=U8.pack(search_type),
                         ),

@@ -301,6 +301,8 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
         "disconnected",
         "new_installation",
         "guide",
+        "guides_only",
+        "no_guides",
     ],
 )
 async def test_lawn_coverage_editor_saves_a_checked_allocation(
@@ -332,6 +334,14 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
         Command(4706, 11),
         Command(4706, 25),
     )
+    if outcome == "guides_only":
+        client.values[Command(4698, 9), b""] = bytes([28, 2])
+        monkeypatch.setattr(
+            client,
+            "main_node_version",
+            AsyncMock(return_value="40.3_Main-App-P16_81.4"),
+        )
+        passage, set_passage = Command(4706, 26), Command(4706, 27)
     read_after_write = {
         set_enabled: enabled,
         set_proportion: proportion,
@@ -339,9 +349,12 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
         set_distance: distance,
         set_passage: passage,
     }
-    client.values[Command(4706, 14), b""] = b"\x01"
+    client.values[Command(4706, 14), b""] = bytes(
+        [{"guides_only": 2, "no_guides": 0}.get(outcome, 1)]
+    )
+    client.values[Command(4708, 0), b"\x00"] = bytes([outcome != "guides_only"])
     client.values[wire, b"\x01"] = b"\x01" if outcome == "guide" else b"\x02"
-    client.values[passage, b"\x01"] = b"\x00" if outcome == "guide" else b"\x01"
+    client.values[passage, b"\x01"] = bytes([outcome not in ("guide", "guides_only")])
     site = Command(5900, 12)
     if outcome == "new_installation":
         client.values[Command(5900, 17), b""] = b"\x01"
@@ -410,23 +423,36 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
                 for key, value in form["data_schema"].schema.items()
             }
             assert set(point_forms["point_2"]) == {"enabled", "proportion"}
-            assert point_forms["point_1"]["wire"].config["options"] == [
-                "boundary_right",
-                "boundary_left",
-                "guide_1",
-            ]
+            if outcome == "no_guides":
+                assert set(point_forms["point_1"]) == {
+                    "enabled",
+                    "proportion",
+                    "distance",
+                }
+                assert "starting_point_1_passage_cutting" not in entry.runtime_data.data
+            else:
+                assert point_forms["point_1"]["wire"].config["options"] == (
+                    ["guide_1", "guide_2"]
+                    if outcome == "guides_only"
+                    else ["boundary_right", "boundary_left", "guide_1"]
+                )
 
             requested = {
                 "point_1": {
                     "enabled": True,
                     "proportion": 30,
-                    "wire": "guide_1" if outcome == "guide" else "boundary_left",
                     "distance": 350,
-                    "passage_cutting": True,
                 },
                 "point_2": {"enabled": True, "proportion": 70},
                 "point_3": {"enabled": False, "proportion": 100},
             }
+            if outcome != "no_guides":
+                requested["point_1"].update(
+                    wire={"guide": "guide_1", "guides_only": "guide_2"}.get(
+                        outcome, "boundary_left"
+                    ),
+                    passage_cutting=True,
+                )
             excessive = {**requested, "point_1": {"enabled": True, "proportion": 50}}
             invalid = await options.async_configure(flow_id, excessive)
             assert invalid["errors"] == {"base": "lawn_coverage_total"}
@@ -450,20 +476,23 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
                 (set_wire, b"\x01\x01"),
                 (set_distance, b"\x01" + U16.pack(350)),
             ]
-            if outcome in ("saved", "guide"):
+            if outcome in ("saved", "guide", "guides_only", "no_guides"):
                 assert result["reason"] == "lawn_coverage_saved"
-                if outcome == "guide":
+                if outcome in ("guide", "guides_only"):
                     route_writes = [
-                        (set_wire, b"\x01\x02"),
+                        (set_wire, bytes([1, 2 if outcome == "guide" else 3])),
                         (set_distance, b"\x01" + U16.pack(350)),
                         (set_passage, b"\x01\x01"),
                     ]
+                elif outcome == "no_guides":
+                    route_writes = [(set_distance, b"\x01" + U16.pack(350))]
                 assert writes == [*expected, *route_writes]
                 assert entry.runtime_data.data["starting_point_2_proportion"] == 70
                 assert entry.runtime_data.data["starting_point_1_distance"] == 350
-                assert entry.runtime_data.data["starting_point_1_passage_cutting"] == (
-                    outcome == "guide"
-                )
+                if outcome != "no_guides":
+                    assert entry.runtime_data.data[
+                        "starting_point_1_passage_cutting"
+                    ] == (outcome in ("guide", "guides_only"))
             elif outcome == "route_rejected":
                 assert result["errors"] == {"base": "lawn_coverage_failed"}
                 assert writes == [

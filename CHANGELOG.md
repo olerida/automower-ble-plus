@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.49.0
+
+- Lawn coverage offers the boundary wire only when the mower reports boundary search support. The guide list matches the number of guides reported over Bluetooth.
+- Mowers that report zero guides retain their supported starting point settings without wire or systematic passage mowing controls.
+
 ## v0.48.0
 
 - In **Configure → Lawn coverage**, choose the wire and follow distance for each supported starting point alongside its departure percentage.
