@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.47.0
+
+- Open **Configure → Lawn coverage** to edit the enabled starting points and their departure percentages together on supported mowers.
+- Home Assistant checks the active installation and the starting point settings before saving. It applies decreases first and verifies the final allocation over Bluetooth.
+
 ## v0.46.0
 
 - Lawn coverage now checks the mower's current starting point percentages before changing a percentage or enabling a point. Active points can use up to 100% of departures in total.

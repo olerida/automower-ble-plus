@@ -46,11 +46,53 @@
           "wifi": "Wi-Fi networks",
           "reset": "Reset user settings",
           "change_pin": "Change PIN",
+          "lawn_coverage": "Lawn coverage",
           "request_connect_pairing_code": "Get Automower Connect pairing code",
           "remove_connect_pairings": "Remove paired Automower Connect accounts",
           "regenerate_aim_map": "Regenerate AIM map",
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
           "change_epos_boundary": "Change perimeter type"
+        }
+      },
+      "lawn_coverage": {
+        "title": "Lawn coverage",
+        "description": "Set the starting point percentages for {name}. Active points currently account for {active_percentage}% of departures. The total for active points can be up to 100%.",
+        "sections": {
+          "point_1": {
+            "name": "Starting point 1",
+            "data": {
+              "enabled": "Enabled",
+              "proportion": "Share of departures"
+            }
+          },
+          "point_2": {
+            "name": "Starting point 2",
+            "data": {
+              "enabled": "Enabled",
+              "proportion": "Share of departures"
+            }
+          },
+          "point_3": {
+            "name": "Starting point 3",
+            "data": {
+              "enabled": "Enabled",
+              "proportion": "Share of departures"
+            }
+          },
+          "point_4": {
+            "name": "Starting point 4",
+            "data": {
+              "enabled": "Enabled",
+              "proportion": "Share of departures"
+            }
+          },
+          "point_5": {
+            "name": "Starting point 5",
+            "data": {
+              "enabled": "Enabled",
+              "proportion": "Share of departures"
+            }
+          }
         }
       },
       "change_epos_boundary": {
@@ -143,6 +185,10 @@
       "epos_origin_waiting": "Waiting for the mower to register and validate the EPOS origin."
     },
     "error": {
+      "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
+      "lawn_coverage_total": "The starting point percentages for active points must add up to 100% or less.",
+      "lawn_coverage_whole_percentage": "Enter a whole percentage for each starting point.",
+      "lawn_coverage_failed": "The mower could not save the lawn coverage settings. Check the Bluetooth connection and try again.",
       "confirmation_required": "Confirm that you want to reset this mower.",
       "connect_pairings_confirmation_required": "Confirm removal of all paired Automower Connect accounts.",
       "connect_pairings_failed": "The request failed. Check the operator PIN, Bluetooth connection and Automower Connect module.",
@@ -160,6 +206,9 @@
       "wifi_invalid_password": "Enter a Wi-Fi password of up to 64 UTF-8 bytes."
     },
     "abort": {
+      "lawn_coverage_unavailable": "Lawn coverage is currently unavailable on this mower.",
+      "lawn_coverage_saved": "The mower confirmed the new lawn coverage settings.",
+      "lawn_coverage_unconfirmed": "Home Assistant could not confirm all changes. Open Lawn coverage again to check the settings stored on the mower.",
       "mower_unavailable": "This mower's Home Assistant entry is unavailable.",
       "connect_pairing_code_unavailable": "Pairing codes require an enabled Automower Connect module and an operator session on supported firmware.",
       "connect_pairing_code_ready": "The pairing code is **{code}**. Enter it in the Automower Connect app when adding the mower to your account.",

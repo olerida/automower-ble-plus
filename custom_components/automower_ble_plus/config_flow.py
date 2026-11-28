@@ -19,11 +19,18 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD, CONF_PIN
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import CORE_DOMAIN, DOMAIN
 from .features import GET_BATTERY, GET_MODEL, MODEL, U8
+from .lawn_coverage import (
+    LawnCoverageError,
+    LawnCoverageSnapshot,
+    StartingPointAllocation,
+    active_proportion,
+)
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 from .wifi import WifiNetwork, encode_wifi_password
 
@@ -193,6 +200,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         self._epos_origin_result = "epos_origin_set"
         self._epos_boundary_context: tuple[int, int | None] | None = None
         self._connect_pairing_task: asyncio.Task[str] | None = None
+        self._lawn_coverage_snapshot: LawnCoverageSnapshot | None = None
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         """Offer maintenance for the capabilities this mower reports."""
@@ -204,6 +212,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             step
             for step, supported in (
                 ("wifi", coordinator.can_configure_wifi),
+                ("lawn_coverage", coordinator.can_edit_lawn_coverage),
                 ("reset", coordinator.can_reset_user_settings),
                 ("change_pin", coordinator.can_change_pin),
                 (
@@ -224,6 +233,92 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             return self.async_show_menu(step_id="init", menu_options=options)
         step = options[0] if options else "reset"
         return await getattr(self, f"async_step_{step}")()
+
+    async def async_step_lawn_coverage(self, user_input=None) -> ConfigFlowResult:
+        """Edit the enabled points and percentages together."""
+        entry = self.config_entry
+        if (
+            entry.state is not ConfigEntryState.LOADED
+            or not entry.runtime_data.can_edit_lawn_coverage
+        ):
+            return self.async_abort(reason="lawn_coverage_unavailable")
+        coordinator = entry.runtime_data
+        if self._lawn_coverage_snapshot is None:
+            try:
+                self._lawn_coverage_snapshot = (
+                    await coordinator.async_read_lawn_coverage()
+                )
+            except HomeAssistantError:
+                return self.async_abort(reason="lawn_coverage_unavailable")
+        snapshot = self._lawn_coverage_snapshot
+        if not snapshot.points:
+            return self.async_abort(reason="lawn_coverage_unavailable")
+        errors = {}
+        if user_input is not None:
+            if any(
+                not float(fields["proportion"]).is_integer()
+                for fields in user_input.values()
+            ):
+                errors["base"] = "lawn_coverage_whole_percentage"
+            else:
+                requested = {
+                    index: StartingPointAllocation(
+                        user_input[f"point_{index}"]["enabled"],
+                        int(user_input[f"point_{index}"]["proportion"]),
+                    )
+                    for index in snapshot.points
+                }
+                try:
+                    await coordinator.async_replace_lawn_coverage(snapshot, requested)
+                except LawnCoverageError as err:
+                    if err.reason == "lawn_coverage_unconfirmed":
+                        return self.async_abort(reason=err.reason)
+                    if err.reason == "lawn_coverage_changed":
+                        if err.observed is None or not err.observed.points:
+                            return self.async_abort(reason="lawn_coverage_unavailable")
+                        self._lawn_coverage_snapshot = snapshot = err.observed
+                        user_input = None
+                    errors["base"] = err.reason
+                except HomeAssistantError:
+                    errors["base"] = "lawn_coverage_failed"
+                else:
+                    return self.async_abort(reason="lawn_coverage_saved")
+
+        percentage = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=100,
+                step=1,
+                mode=selector.NumberSelectorMode.BOX,
+                unit_of_measurement="%",
+            )
+        )
+        fields = {}
+        for index, point in snapshot.points.items():
+            name = f"point_{index}"
+            suggested = (user_input or {}).get(name, {})
+            fields[vol.Required(name)] = section(
+                vol.Schema(
+                    {
+                        vol.Required(
+                            "enabled", default=suggested.get("enabled", point.enabled)
+                        ): selector.BooleanSelector(),
+                        vol.Required(
+                            "proportion",
+                            default=suggested.get("proportion", point.proportion),
+                        ): percentage,
+                    }
+                )
+            )
+        return self.async_show_form(
+            step_id="lawn_coverage",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            description_placeholders={
+                "name": entry.title,
+                "active_percentage": str(active_proportion(snapshot.points)),
+            },
+        )
 
     async def async_step_change_epos_boundary(
         self, user_input=None

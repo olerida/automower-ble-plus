@@ -33,7 +33,9 @@ GET_POSITION_AVAILABLE = Command(5264, 4)
 GET_POSITION = Command(5264, 0)
 GET_GUIDE_COUNT = Command(4706, 14)
 GET_STARTING_POINT_ENABLED = Command(4706, 6)
+SET_STARTING_POINT_ENABLED = Command(4706, 7)
 GET_STARTING_POINT_PROPORTION = Command(4706, 12)
+SET_STARTING_POINT_PROPORTION = Command(4706, 13)
 GET_LEGACY_BOUNDARY_CORRIDOR = Command(4706, 0)
 SET_LEGACY_BOUNDARY_CORRIDOR = Command(4706, 1)
 VISION_ACCESSORY_AVAILABLE = Command(7276, 1)
@@ -364,9 +366,23 @@ def settings_for_model(
         )
     for index in range(1, STARTING_POINT_COUNTS.get(model, 0) + 1):
         point_settings = [
-            ("enabled", GET_STARTING_POINT_ENABLED.operation, 7, U8, 1, None),
+            (
+                "enabled",
+                GET_STARTING_POINT_ENABLED.operation,
+                SET_STARTING_POINT_ENABLED.operation,
+                U8,
+                1,
+                None,
+            ),
             ("distance", 10, 11, U16, 500, "m"),
-            ("proportion", GET_STARTING_POINT_PROPORTION.operation, 13, U8, 100, "%"),
+            (
+                "proportion",
+                GET_STARTING_POINT_PROPORTION.operation,
+                SET_STARTING_POINT_PROPORTION.operation,
+                U8,
+                100,
+                "%",
+            ),
         ]
         if limits is not None and limits.passage_cutting_read:
             opcode = limits.passage_cutting_read

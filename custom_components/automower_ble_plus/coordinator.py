@@ -143,6 +143,15 @@ from .identity import (
     decode_mower_name,
     encode_mower_name,
 )
+from .lawn_coverage import (
+    LawnCoverage,
+    LawnCoverageError,
+    LawnCoverageSnapshot,
+    active_proportion,
+    async_read_lawn_coverage,
+    async_read_lawn_coverage_snapshot,
+    async_replace_lawn_coverage,
+)
 from .map_features import (
     CREATABLE_MAP_TYPES,
     MAX_PATH_WIDTH,
@@ -430,6 +439,25 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
     def can_configure_wifi(self) -> bool:
         """Whether the mower reported an available Wi-Fi interface."""
         return self.data is not None and "wifi_enabled" in self.data
+
+    @property
+    def _starting_point_indexes(self) -> tuple[int, ...]:
+        return tuple(
+            setting.index
+            for setting in self.settings
+            if setting.translation_key == "starting_point_enabled"
+            and setting.index is not None
+        )
+
+    @property
+    def can_edit_lawn_coverage(self) -> bool:
+        """Whether at least one starting point reports both editable settings."""
+        data = self.data or {}
+        return any(
+            f"starting_point_{index}_enabled" in data
+            and f"starting_point_{index}_proportion" in data
+            for index in self._starting_point_indexes
+        )
 
     @property
     def can_set_global_height_mm(self) -> bool:
@@ -1962,31 +1990,71 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 Reading(GET_STARTING_POINT_PROPORTION, U8, arguments)
             )
 
-        allocated = 0
-        for point in self.settings:
-            if (
-                point.translation_key != "starting_point_enabled"
-                or point.index == index
-            ):
-                continue
-            reader = point.variants[0].read
-            try:
-                enabled = await self._read(reader)
-            except CommandRejected as err:
-                if err.unsupported or err.result == ResponseResult.OUT_OF_RANGE:
-                    continue
-                raise
-            if enabled == 1:
-                proportion = await self._read(
-                    Reading(GET_STARTING_POINT_PROPORTION, U8, reader.arguments)
-                )
-                allocated += proportion
-            elif enabled != 0:
-                raise ValueError("The mower returned an invalid starting point status")
+        others = await async_read_lawn_coverage(
+            self.client,
+            (point for point in self._starting_point_indexes if point != index),
+            include_inactive=False,
+        )
+        allocated = active_proportion(others)
         if proposed + allocated > 100:
             raise ValueError(
                 f"Active starting points can use at most 100% in total. This point can use {max(0, 100 - allocated)}%"
             )
+
+    async def async_read_lawn_coverage(self) -> LawnCoverageSnapshot:
+        """Read all stored points in the mower's active installation."""
+        async with self._operation_lock:
+            if not self.can_edit_lawn_coverage or self.appdrive_active:
+                raise HomeAssistantError("Lawn coverage is unavailable on this mower")
+            try:
+                await self._async_connect()
+                return await async_read_lawn_coverage_snapshot(
+                    self.client, self._starting_point_indexes
+                )
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise HomeAssistantError(
+                    f"Could not read the mower's lawn coverage: {err}"
+                ) from err
+
+    async def async_replace_lawn_coverage(
+        self, original: LawnCoverageSnapshot, requested: LawnCoverage
+    ) -> None:
+        """Save the captured allocation under the same lock used by individual controls."""
+        async with self._operation_lock:
+            if not self.can_edit_lawn_coverage or self.appdrive_active:
+                raise HomeAssistantError("Lawn coverage is unavailable on this mower")
+            try:
+                await self._async_connect()
+                outcome = await async_replace_lawn_coverage(
+                    self.client, self._starting_point_indexes, original, requested
+                )
+            except LawnCoverageError as err:
+                if err.observed is not None:
+                    self._async_publish_lawn_coverage(err.observed.points)
+                raise
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise HomeAssistantError(
+                    f"Could not save the mower's lawn coverage: {err}"
+                ) from err
+            self._async_publish_lawn_coverage(outcome.points)
+
+    @callback
+    def _async_publish_lawn_coverage(self, coverage: LawnCoverage) -> None:
+        data = dict(self.data)
+        for index, point in coverage.items():
+            data[f"starting_point_{index}_enabled"] = int(point.enabled)
+            data[f"starting_point_{index}_proportion"] = point.proportion
+        self.async_set_updated_data(data)
 
     @property
     def _configured_pin(self) -> int | None:

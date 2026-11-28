@@ -292,6 +292,129 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome", ["saved", "rejected", "disconnected", "new_installation"]
+)
+async def test_lawn_coverage_editor_saves_a_checked_allocation(
+    tmp_path, monkeypatch, outcome
+):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    entry = _entry()
+    client = FakeAutomower420()
+    enabled, proportion = Command(4706, 6), Command(4706, 12)
+    set_enabled, set_proportion = Command(4706, 7), Command(4706, 13)
+    site = Command(5900, 12)
+    if outcome == "new_installation":
+        client.values[Command(5900, 17), b""] = b"\x01"
+        client.values[site, b""] = U32.pack(7)
+    for index, active, share in ((1, True, 70), (2, True, 30), (3, False, 100)):
+        client.values[enabled, bytes([index])] = bytes([active])
+        client.values[proportion, bytes([index])] = bytes([share])
+
+    send = client.command
+    connected = True
+    writes = []
+
+    async def command(operation, payload=b""):
+        nonlocal connected
+        if operation not in (set_enabled, set_proportion):
+            return await send(operation, payload)
+        writes.append((operation, payload))
+        if outcome == "rejected" and payload == bytes([2, 70]):
+            raise CommandRejected(operation, ResponseResult.INVALID_VALUE)
+        read = enabled if operation == set_enabled else proportion
+        client.values[read, payload[:1]] = payload[1:]
+        assert (
+            sum(
+                client.values[proportion, bytes([index])][0]
+                for index in (1, 2, 3)
+                if client.values[enabled, bytes([index])] == b"\x01"
+            )
+            <= 100
+        )
+        if outcome == "disconnected" and payload == bytes([2, 70]):
+            connected = False
+            raise MowerConnectionError("Lost Bluetooth after sending the percentage")
+        return b""
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(client, "is_connected", lambda: connected)
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            await entry.runtime_data.async_refresh_optional()
+            options = hass.config_entries.options
+            menu = await options.async_init(entry.entry_id)
+            assert "lawn_coverage" in menu["menu_options"]
+            flow_id = menu["flow_id"]
+            form = await options.async_configure(
+                flow_id, {"next_step_id": "lawn_coverage"}
+            )
+            assert form["step_id"] == "lawn_coverage"
+            assert form["description_placeholders"]["active_percentage"] == "100"
+            assert {field.schema for field in form["data_schema"].schema} == {
+                "point_1",
+                "point_2",
+                "point_3",
+            }
+
+            requested = {
+                "point_1": {"enabled": True, "proportion": 30},
+                "point_2": {"enabled": True, "proportion": 70},
+                "point_3": {"enabled": False, "proportion": 100},
+            }
+            excessive = {**requested, "point_1": {"enabled": True, "proportion": 50}}
+            invalid = await options.async_configure(flow_id, excessive)
+            assert invalid["errors"] == {"base": "lawn_coverage_total"}
+            fractional = {**requested, "point_1": {"enabled": True, "proportion": 29.5}}
+            invalid = await options.async_configure(flow_id, fractional)
+            assert invalid["errors"] == {"base": "lawn_coverage_whole_percentage"}
+            assert not writes
+
+            if outcome == "new_installation":
+                client.values[site, b""] = U32.pack(8)
+            result = await options.async_configure(flow_id, requested)
+            expected = [
+                (set_proportion, bytes([1, 30])),
+                (set_proportion, bytes([2, 70])),
+            ]
+            if outcome == "saved":
+                assert result["reason"] == "lawn_coverage_saved"
+                assert writes == expected
+                assert entry.runtime_data.data["starting_point_2_proportion"] == 70
+            elif outcome == "rejected":
+                assert result["errors"] == {"base": "lawn_coverage_failed"}
+                assert writes == [*expected, (set_proportion, bytes([1, 70]))]
+                assert entry.runtime_data.data["starting_point_1_proportion"] == 70
+            elif outcome == "disconnected":
+                assert result["reason"] == "lawn_coverage_unconfirmed"
+                assert writes == expected
+            else:
+                assert result["errors"] == {"base": "lawn_coverage_changed"}
+                assert not writes
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_planner_event_updates_named_restriction_and_keeps_raw_code(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
