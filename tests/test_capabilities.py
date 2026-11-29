@@ -2330,7 +2330,14 @@ async def test_appdrive_panel_permissions_and_websocket_disconnect(tmp_path):
     entry = _entry()
     coordinator = MowerCoordinator(hass, entry)
     entry.runtime_data = coordinator
-    coordinator.async_set_updated_data({"appdrive_state": 0})
+    snapshot = {
+        "appdrive_state": 0,
+        "appdrive_undock_possible": 1,
+        "appdrive_dock_possible": 0,
+        "in_charging_station": 1,
+        "state": 5,
+    }
+    coordinator.async_set_updated_data(snapshot)
     entity = entity_registry.async_get(hass).async_get_or_create(
         "lawn_mower", DOMAIN, f"{coordinator.address}_mower"
     )
@@ -2343,6 +2350,8 @@ async def test_appdrive_panel_permissions_and_websocket_disconnect(tmp_path):
     coordinator.async_begin_appdrive_control = AsyncMock(return_value="unit-lease")
     coordinator.async_drive_appdrive = AsyncMock()
     coordinator.async_release_appdrive_control = AsyncMock()
+    coordinator.async_start_appdrive_manoeuvre = AsyncMock()
+    coordinator.async_stop_appdrive = AsyncMock()
     messages = []
 
     def record(message):
@@ -2355,17 +2364,65 @@ async def test_appdrive_panel_permissions_and_websocket_disconnect(tmp_path):
     connection = websocket_api.ActiveConnection(Mock(), hass, record, user, None, None)
     connection.async_handle({"id": 1, "type": f"{DOMAIN}/appdrive_list"})
     assert messages[-1]["result"] == []
+    connection.async_handle(
+        {
+            "id": 2,
+            "type": f"{DOMAIN}/appdrive_manoeuvre",
+            "entry_id": entry.entry_id,
+            "action": "undock",
+        }
+    )
+    assert not messages[-1]["success"]
+    coordinator.async_start_appdrive_manoeuvre.assert_not_awaited()
     user.permissions.check_entity.return_value = True
-    connection.async_handle({"id": 2, "type": f"{DOMAIN}/appdrive_list"})
+    connection.async_handle({"id": 3, "type": f"{DOMAIN}/appdrive_list"})
     assert messages[-1]["result"] == [{"entry_id": entry.entry_id, "name": entry.title}]
     assert user.permissions.check_entity.call_args.args[0] == entity.entity_id
     connection.async_handle(
-        {"id": 3, "type": f"{DOMAIN}/appdrive_start", "entry_id": entry.entry_id}
+        {
+            "id": 4,
+            "type": f"{DOMAIN}/appdrive_watch_manoeuvres",
+            "entry_id": entry.entry_id,
+        }
+    )
+    readiness = messages[-1]["event"]
+    assert readiness["actions"]["undock"] == {"available": True, "status": None}
+    assert readiness["actions"]["dock"] == {"available": False, "status": None}
+    connection.async_handle(
+        {
+            "id": 5,
+            "type": f"{DOMAIN}/appdrive_manoeuvre",
+            "entry_id": entry.entry_id,
+            "action": "undock",
+        }
+    )
+    coordinator.async_start_appdrive_manoeuvre.assert_awaited_once_with(
+        coordinator_module.APPDRIVE_MANOEUVRES[1]
+    )
+    coordinator.async_set_updated_data({**snapshot, "appdrive_undock_status": 0})
+    movement = messages[-1]["event"]
+    assert (
+        movement["active"] == "undock" and movement["moving"] and movement["can_stop"]
+    )
+    assert not movement["actions"]["undock"]["available"]
+    connection.async_handle(
+        {
+            "id": 6,
+            "type": f"{DOMAIN}/appdrive_manoeuvre",
+            "entry_id": entry.entry_id,
+            "action": "stop",
+        }
+    )
+    coordinator.async_stop_appdrive.assert_awaited_once()
+    coordinator.async_set_updated_data({**snapshot, "appdrive_undock_status": 2})
+    assert messages[-1]["event"]["actions"]["undock"]["status"] == "stop_requested"
+    connection.async_handle(
+        {"id": 7, "type": f"{DOMAIN}/appdrive_start", "entry_id": entry.entry_id}
     )
     assert messages[-1]["event"] == {"token": "unit-lease"}
     connection.async_handle(
         {
-            "id": 4,
+            "id": 8,
             "type": f"{DOMAIN}/appdrive_input",
             "entry_id": entry.entry_id,
             "token": "unit-lease",

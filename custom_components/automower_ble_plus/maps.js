@@ -54,6 +54,7 @@ const COPY = {
     },
     save: "Save", cancel: "Cancel", close: "Close", fit: "Fit map", zoomIn: "Zoom in", zoomOut: "Zoom out",
     point: "Point", addPoint: "Add point", removePoint: "Remove point",
+    undoPoint: "Undo point change", redoPoint: "Redo point change",
     usePosition: "Use mower position", points: "Points (mm)", metre: "m",
     mapDrive: "Drive to a waypoint", waypointAdded: "Mower position added.",
     waypointExists: "A waypoint already uses this position.",
@@ -109,6 +110,7 @@ const COPY = {
     },
     save: "Guardar", cancel: "Cancelar", close: "Cerrar", fit: "Ajustar mapa", zoomIn: "Acercar", zoomOut: "Alejar",
     point: "Punto", addPoint: "Añadir punto", removePoint: "Quitar punto",
+    undoPoint: "Deshacer cambio de punto", redoPoint: "Rehacer cambio de punto",
     usePosition: "Usar posición del robot", points: "Puntos (mm)", metre: "m",
     mapDrive: "Conducir hasta un punto", waypointAdded: "Posición del cortacésped añadida.",
     waypointExists: "Ya hay un punto en esta posición.",
@@ -362,6 +364,8 @@ class AutomowerMaps extends HTMLElement {
                 <div class="actions">
                   <button type="button" id="add-point" data-text="addPoint"></button>
                   <button type="button" id="position-point" data-text="usePosition"></button>
+                  <button type="button" id="undo-point" data-text="undoPoint"></button>
+                  <button type="button" id="redo-point" data-text="redoPoint"></button>
                 </div>
                 <p data-text="points"></p>
                 <div id="points"></div>
@@ -458,7 +462,7 @@ class AutomowerMaps extends HTMLElement {
     ui.type.addEventListener("change", () => {
       this.draft.type = ui.type.value;
       if (this.draft.type === "rewilding_zone" && !this.draft.points.length) {
-        this.draft.points = rewildingOutline(this.background);
+        this._changePoints(rewildingOutline(this.background));
         this._renderPoints();
       }
       this._toggleEditorFields();
@@ -467,6 +471,8 @@ class AutomowerMaps extends HTMLElement {
     ui.width.addEventListener("input", () => this._renderActions());
     ui["add-point"].addEventListener("click", () => this._addPoint({ ...this.center }));
     ui["position-point"].addEventListener("click", () => this._addMowerPoint());
+    ui["undo-point"].addEventListener("click", () => this._restorePoints("undo", "redo"));
+    ui["redo-point"].addEventListener("click", () => this._restorePoints("redo", "undo"));
     ui.schedule.addEventListener("click", () => this._openSchedule());
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
@@ -506,6 +512,7 @@ class AutomowerMaps extends HTMLElement {
     for (const kind of ["pointerup", "pointercancel", "lostpointercapture"]) {
       this.canvas.addEventListener(kind, event => {
         if (event.pointerId === this.drag?.id) {
+          this._recordPointChange(this.drag.points);
           this.drag = null;
           this._renderPoints();
         }
@@ -763,13 +770,15 @@ class AutomowerMaps extends HTMLElement {
     if (drive) drive.blocked = this.busy;
     ui["map-drive"].hidden = !showDrive;
     ui["position-point"].hidden = !this.pose && !showDrive;
-    ui["position-point"].disabled = this.busy || driveActive || Boolean(drive?.stopUnconfirmed);
+    ui["position-point"].disabled = this.busy || driveActive || Boolean(this.drag || drive?.stopUnconfirmed);
+    ui["undo-point"].disabled = this.busy || Boolean(this.drag) || !this.draft.undo.length;
+    ui["redo-point"].disabled = this.busy || Boolean(this.drag) || !this.draft.redo.length;
     ui["editor-note"].textContent = this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
       ? this.copy.drawRewilding : this.copy.draw;
     const validPoints = this.draft.points.every(validMapPoint);
     ui["resume-later"].hidden = this.draft.mode !== "add" || !this.savedDraftKey;
     ui["resume-later"].disabled = this.busy || driveActive || !validPoints || !this.draft.points.length;
-    ui.save.disabled = this.busy || driveActive
+    ui.save.disabled = this.busy || driveActive || Boolean(this.drag)
       || (!ui["name-field"].hidden && !ui.name.value.trim())
       || (!ui["width-field"].hidden && (!ui.width.value || !ui.width.validity.valid))
       || (editingGeometry && (!validPoints || this.draft.points.length < (LINE_TYPES.has(this.draft.type) ? 2 : 3)));
@@ -783,6 +792,8 @@ class AutomowerMaps extends HTMLElement {
       mode, type: mode === "add" ? saved?.type ?? options[0] : this.selected.type,
       points: mode === "add" ? saved?.points.map(point => ({ ...point })) ?? []
         : this.selected.points.map(point => ({ ...point })),
+      undo: [],
+      redo: [],
     };
     if (mode === "geometry" && !LINE_TYPES.has(this.draft.type)) {
       const first = this.draft.points[0];
@@ -937,7 +948,7 @@ class AutomowerMaps extends HTMLElement {
 
   _addPoint(point) {
     if (this.busy || !this.draft || this.draft.mode === "settings") return;
-    this.draft.points.push({ x_mm: point.x_mm, y_mm: point.y_mm });
+    this._changePoints([...this.draft.points, { x_mm: point.x_mm, y_mm: point.y_mm }]);
     this._renderPoints();
     this._draw();
   }
@@ -958,7 +969,7 @@ class AutomowerMaps extends HTMLElement {
       if (draft.points.some(point => point.x_mm === pose.x_mm && point.y_mm === pose.y_mm)) {
         throw new Error(this.copy.waypointExists);
       }
-      draft.points.push({ x_mm: pose.x_mm, y_mm: pose.y_mm });
+      this._changePoints([...draft.points, { x_mm: pose.x_mm, y_mm: pose.y_mm }]);
       this._status(this.copy.waypointAdded);
     } catch (error) {
       if (this.draft === draft) this._status(error.message || this.copy.failed, true);
@@ -969,6 +980,29 @@ class AutomowerMaps extends HTMLElement {
         this._draw();
       }
     }
+  }
+
+  _recordPointChange(previous) {
+    const draft = this.draft;
+    if (draft.points.length === previous.length && draft.points.every((point, index) =>
+      Object.is(point.x_mm, previous[index].x_mm) && Object.is(point.y_mm, previous[index].y_mm))) return;
+    draft.undo.push(previous);
+    draft.redo.length = 0;
+  }
+
+  _changePoints(points) {
+    const previous = this.draft.points;
+    this.draft.points = points;
+    this._recordPointChange(previous);
+  }
+
+  _restorePoints(from, to) {
+    const draft = this.draft;
+    if (this.busy || this.drag || !draft?.[from].length) return;
+    draft[to].push(draft.points);
+    draft.points = draft[from].pop();
+    this._renderPoints();
+    this._draw();
   }
 
   _renderPoints() {
@@ -982,8 +1016,20 @@ class AutomowerMaps extends HTMLElement {
         field.step = "1";
         field.value = Number.isFinite(point[axis]) ? point[axis] : "";
         field.ariaLabel = `${this.copy.point} ${index + 1} ${axis}`;
+        let recordEdit = true;
+        field.addEventListener("focus", () => { recordEdit = true; });
         field.addEventListener("input", () => {
-          point[axis] = field.valueAsNumber;
+          const value = field.valueAsNumber;
+          const current = this.draft.points[index];
+          if (Object.is(value, current[axis])) return;
+          const points = this.draft.points.slice();
+          points[index] = { ...current, [axis]: value };
+          if (recordEdit) {
+            this._changePoints(points);
+            recordEdit = false;
+          } else {
+            this.draft.points = points;
+          }
           this._renderActions();
           this._draw();
         });
@@ -994,7 +1040,7 @@ class AutomowerMaps extends HTMLElement {
       remove.textContent = "×";
       remove.ariaLabel = `${this.copy.removePoint} ${index + 1}`;
       remove.addEventListener("click", () => {
-        this.draft.points.splice(index, 1);
+        this._changePoints(this.draft.points.filter((_, position) => index !== position));
         this._renderPoints();
         this._draw();
       });
@@ -1365,7 +1411,7 @@ class AutomowerMaps extends HTMLElement {
   }
 
   _pointerDown(event) {
-    if (this.busy || this.dockingPreview || !this.view || event.button !== 0) return;
+    if (this.busy || this.drag || this.dockingPreview || !this.view || event.button !== 0) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
     if (this.draft?.mode === "settings") return;
@@ -1375,7 +1421,7 @@ class AutomowerMaps extends HTMLElement {
         return Math.hypot(node.x - x, node.y - y) <= 12;
       });
       if (index >= 0) {
-        this.drag = { id: event.pointerId, index };
+        this.drag = { id: event.pointerId, index, points: this.draft.points };
         this.canvas.setPointerCapture(event.pointerId);
       } else if (this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
         && containsPoint(this.draft.points.map(point => this._toCanvas(point)), x, y, false)) {
@@ -1384,6 +1430,7 @@ class AutomowerMaps extends HTMLElement {
       } else {
         this._addPoint(this._fromCanvas(x, y));
       }
+      if (this.drag) this._renderActions();
       return;
     }
     const feature = this.features.findLast(feature => containsPoint(
@@ -1393,7 +1440,7 @@ class AutomowerMaps extends HTMLElement {
   }
 
   _pointerMove(event) {
-    if (!this.draft || this.drag?.id !== event.pointerId) return;
+    if (this.busy || !this.draft || this.drag?.id !== event.pointerId) return;
     const rect = this.canvas.getBoundingClientRect();
     const position = this._fromCanvas(event.clientX - rect.left, event.clientY - rect.top);
     if (this.drag.origin) {
@@ -1401,7 +1448,9 @@ class AutomowerMaps extends HTMLElement {
       const dy = position.y_mm - this.drag.origin.y_mm;
       this.draft.points = this.drag.points.map(point => ({ x_mm: point.x_mm + dx, y_mm: point.y_mm + dy }));
     } else {
-      this.draft.points[this.drag.index] = position;
+      const points = this.drag.points.slice();
+      points[this.drag.index] = position;
+      this.draft.points = points;
     }
     this._draw();
   }

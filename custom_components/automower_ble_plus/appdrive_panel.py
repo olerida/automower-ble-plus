@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from .appdrive import APPDRIVE_ENUM_OPTIONS, APPDRIVE_MANOEUVRES, AppDriveState
 from .const import DOMAIN, LOGGER
 from .coordinator import MowerCoordinator, MowerEntry
 
@@ -19,6 +20,7 @@ _SCRIPT = f"/api/{DOMAIN}/appdrive.js"
 _ENTRY = vol.Required("entry_id")
 _TOKEN = vol.Required("token")
 _AXIS = vol.All(vol.Coerce(float), vol.Range(min=-1, max=1))
+_MANOEUVRES = {manoeuvre.name: manoeuvre for manoeuvre in APPDRIVE_MANOEUVRES}
 
 
 class AppDrivePanel:
@@ -84,7 +86,14 @@ async def async_setup_appdrive_panel(hass: HomeAssistant) -> None:
         [StaticPathConfig(_SCRIPT, str(Path(__file__).with_name("appdrive.js")), False)]
     )
     hass.data[_DATA_KEY] = AppDrivePanel(hass)
-    for command in (_async_list, _async_start, _async_input, _async_release):
+    for command in (
+        _async_list,
+        _async_start,
+        _async_input,
+        _async_release,
+        _async_watch_manoeuvres,
+        _async_manoeuvre,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -179,4 +188,61 @@ async def _async_input(hass, connection, msg):
 async def _async_release(hass, connection, msg):
     coordinator = _mower(hass, connection, msg["entry_id"])
     await coordinator.async_release_appdrive_control(connection, msg["token"])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {"type": f"{DOMAIN}/appdrive_watch_manoeuvres", _ENTRY: str}
+)
+@callback
+def _async_watch_manoeuvres(hass, connection, msg):
+    coordinator = _mower(hass, connection, msg["entry_id"])
+    previous = None
+
+    @callback
+    def send_status():
+        nonlocal previous
+        data = coordinator.data or {}
+        active = coordinator.appdrive_manoeuvre
+        snapshot = {
+            "active": active.name if active else None,
+            "moving": active is not None
+            or data.get("appdrive_state")
+            in (AppDriveState.PERFORMING_ACTION, AppDriveState.PENDING_START),
+            "can_stop": coordinator.appdrive_active,
+            "actions": {},
+        }
+        for name, manoeuvre in _MANOEUVRES.items():
+            if manoeuvre.availability_key not in data:
+                continue
+            options = APPDRIVE_ENUM_OPTIONS[manoeuvre.status_key]
+            status = data.get(manoeuvre.status_key)
+            snapshot["actions"][name] = {
+                "available": coordinator.can_start_appdrive_manoeuvre(manoeuvre),
+                "status": options[status] if status is not None else None,
+            }
+        if snapshot != previous:
+            previous = snapshot
+            connection.send_event(msg["id"], snapshot)
+
+    connection.subscriptions[msg["id"]] = coordinator.async_add_listener(send_status)
+    connection.send_result(msg["id"])
+    send_status()
+
+
+@websocket_api.websocket_command(
+    {
+        "type": f"{DOMAIN}/appdrive_manoeuvre",
+        _ENTRY: str,
+        vol.Required("action"): vol.In((*_MANOEUVRES, "stop")),
+    }
+)
+@websocket_api.async_response
+async def _async_manoeuvre(hass, connection, msg):
+    coordinator = _mower(hass, connection, msg["entry_id"])
+    action = msg["action"]
+    if action == "stop":
+        await coordinator.async_stop_appdrive()
+    else:
+        await coordinator.async_start_appdrive_manoeuvre(_MANOEUVRES[action])
     connection.send_result(msg["id"])

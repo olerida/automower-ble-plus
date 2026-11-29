@@ -444,6 +444,26 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             None,
         )
 
+    def can_start_appdrive_manoeuvre(self, manoeuvre: AppDriveManoeuvre) -> bool:
+        """Use the last mower snapshot to show which remote manoeuvres are available."""
+        data = self.data or {}
+        docked = data.get("in_charging_station")
+        if manoeuvre.ends_in_station and docked is None:
+            docked = int(data.get("activity") == MowerActivity.CHARGING)
+        state = data.get("appdrive_state")
+        return (
+            self.last_update_success
+            and self._appdrive_control is None
+            and self.appdrive_manoeuvre is None
+            and not self.docking_installation_active
+            and not self.wire_test_active
+            and data.get(manoeuvre.availability_key) == 1
+            and data.get("appdrive_remote_control") in (None, 1)
+            and manoeuvre.allows_start(data.get("state"), state)
+            and state in (AppDriveState.IDLE, AppDriveState.IN_OPERATION)
+            and docked == int(not manoeuvre.ends_in_station)
+        )
+
     @property
     def appdrive_active(self) -> bool:
         """Whether appDrive reports a session that may be stopped."""
@@ -3659,9 +3679,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     raise ValueError("The mower does not support appDrive")
                 if await async_remote_control_available(self.client) not in (None, 1):
                     raise ValueError("Enable remote control on the mower first")
-                if self.docking_installation_active:
+                if self.docking_installation_active or self.wire_test_active:
                     raise ValueError(
-                        "Finish the EPOS docking-point setup before using appDrive"
+                        "Finish the installation manoeuvre before using appDrive"
                     )
                 mower_state = await self._read(Reading(GET_STATE, U8))
                 state = AppDriveState(await self._read(APPDRIVE_STATE))

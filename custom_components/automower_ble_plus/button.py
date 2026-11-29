@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .appdrive import APPDRIVE_MANOEUVRES, AppDriveManoeuvre, AppDriveState
+from .appdrive import APPDRIVE_MANOEUVRES, AppDriveManoeuvre
 from .coordinator import MowerCoordinator, MowerEntry
 from .entity import MowerEntity, MowerValueEntity, async_add_detected
 from .fota import FIRMWARE_TARGETS, UpdatePhase
@@ -415,20 +415,8 @@ class AppDriveManoeuvreButton(MowerEntity, ButtonEntity):
 
     @property
     def available(self) -> bool:
-        data = self.coordinator.data
-        docked = data.get("in_charging_station")
-        if self.manoeuvre.ends_in_station and docked is None:
-            docked = int(data.get("activity") == MowerActivity.CHARGING)
-        state = data.get("appdrive_state")
-        return (
-            super().available
-            and data.get(self.manoeuvre.availability_key) == 1
-            and data.get("appdrive_remote_control") in (None, 1)
-            and self.manoeuvre.allows_start(data.get("state"), state)
-            and state in (AppDriveState.IDLE, AppDriveState.IN_OPERATION)
-            and docked == int(not self.manoeuvre.ends_in_station)
-            and not self.coordinator.docking_installation_active
-            and self.coordinator.appdrive_manoeuvre is None
+        return super().available and self.coordinator.can_start_appdrive_manoeuvre(
+            self.manoeuvre
         )
 
     async def async_press(self) -> None:

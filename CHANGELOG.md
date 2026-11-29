@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.60.0
+
+- Start, monitor and stop supported charging station manoeuvres within **Automower Maps → Drive to a waypoint**.
+- Undo or redo waypoint changes while drawing or editing a map feature, including points captured from the mower.
+
 ## v0.59.0
 
 - Open **Drive to a waypoint** while drawing or editing an installation map to steer a compatible mower with appDrive in the map editor.
