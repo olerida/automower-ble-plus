@@ -144,6 +144,7 @@ def _async_list_maps(hass, connection, msg):
                     "entity_id": entity_id,
                     "name": coordinator.config_entry.title,
                     "maps": maps,
+                    "appdrive": "appdrive_state" in coordinator.data,
                 }
             )
     connection.send_result(msg["id"], mowers)

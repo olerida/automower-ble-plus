@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.59.0
+
+- Open **Drive to a waypoint** while drawing or editing an installation map to steer a compatible mower with appDrive in the map editor.
+- Release the joystick before adding the mower's current position as a waypoint. Home Assistant checks the active installation before recording it.
+
 ## v0.58.0
 
 - Choose **Resume later** while drawing a new area, zone or path in **Automower Maps**. Return within three days to continue from the saved points.

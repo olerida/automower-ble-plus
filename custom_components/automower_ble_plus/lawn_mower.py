@@ -356,6 +356,12 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Read the mower's geographic and local positions over BLE."""
         return await self.coordinator.async_read_position()
 
+    async def async_capture_map_point(
+        self, expected_installation_id: int | None = None
+    ) -> dict:
+        """Read a waypoint from the currently selected installation."""
+        return await self.coordinator.async_capture_map_point(expected_installation_id)
+
     async def async_get_geofence(self) -> dict:
         """Read the GeoFence settings that this mower exposes over BLE."""
         return await self.coordinator.async_read_geofence()

@@ -713,6 +713,18 @@ get_position:
     entity:
       integration: automower_ble_plus
       domain: lawn_mower
+capture_map_point:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+  fields:
+    expected_installation_id:
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
 get_loop_signals:
   target:
     entity:

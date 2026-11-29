@@ -2284,6 +2284,8 @@ async def test_appdrive_joystick_requires_a_live_lease_and_stops(
     owner = object()
     token = await coordinator.async_begin_appdrive_control(owner)
     assert not sent
+    with pytest.raises(HomeAssistantError, match="Stop the active manoeuvre"):
+        await coordinator.async_capture_map_point(None)
     with pytest.raises(HomeAssistantError, match="already in use"):
         await coordinator.async_begin_appdrive_control(object())
     with pytest.raises(HomeAssistantError, match="control has ended"):
@@ -2594,6 +2596,7 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
             "entity_id": entity.entity_id,
             "name": entry.title,
             "maps": ["generated", "zones"],
+            "appdrive": False,
         }
     ]
     coordinator.async_set_updated_data({})
@@ -2605,7 +2608,12 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
         (32, 1), "40.14_Main-App-P22_102.14"
     )
     coordinator.async_set_updated_data(
-        {"epos_enabled": 1, "epos_installation_state": 0, "epos_installation_result": 1}
+        {
+            "epos_enabled": 1,
+            "epos_installation_state": 0,
+            "epos_installation_result": 1,
+            "appdrive_state": 0,
+        }
     )
     await hass.async_block_till_done()
     connection.async_handle({"id": 4, "type": f"{DOMAIN}/maps_list"})
@@ -2615,6 +2623,7 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
             "entity_id": entity.entity_id,
             "name": entry.title,
             "maps": ["site"],
+            "appdrive": True,
         }
     ]
     assert frontend.async_panel_exists(hass, "automower-maps")
@@ -3778,6 +3787,27 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     "origin": {"longitude": 2.24999, "latitude": 51.99999},
                 },
             }
+            point_request = {"entity_id": "lawn_mower.automower_420"}
+            waypoint = await hass.services.async_call(
+                DOMAIN,
+                "capture_map_point",
+                point_request,
+                blocking=True,
+                return_response=True,
+            )
+            assert waypoint["lawn_mower.automower_420"]["local"] == {
+                "x_mm": 910,
+                "y_mm": -1200,
+                "xy_accuracy_mm": 20,
+            }
+            with pytest.raises(HomeAssistantError, match="current installation ID"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "capture_map_point",
+                    {**point_request, "expected_installation_id": 77},
+                    blocking=True,
+                    return_response=True,
+                )
             next_start_id = registry.async_get_entity_id(
                 "sensor", DOMAIN, f"{entry.runtime_data.address}_next_start"
             )

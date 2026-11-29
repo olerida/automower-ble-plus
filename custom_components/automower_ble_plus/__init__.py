@@ -164,6 +164,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         },
         "get_geofence": {},
         "get_position": {},
+        "capture_map_point": {
+            vol.Optional("expected_installation_id"): _bounded_integer(0, 0xFFFFFFFF),
+        },
         "get_loop_signals": {},
         "get_map": {vol.Optional("generated", default=False): cv.boolean},
         "get_zone_map": {},
@@ -227,7 +230,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             schema=schema,
             func=f"async_{action}",
             supports_response=SupportsResponse.ONLY
-            if action.startswith("get_")
+            if action.startswith("get_") or action == "capture_map_point"
             else SupportsResponse.OPTIONAL
             if action
             in (

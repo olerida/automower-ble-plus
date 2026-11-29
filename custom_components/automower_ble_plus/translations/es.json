@@ -1329,6 +1329,16 @@
       "name": "Leer posición del cortacésped",
       "description": "Lee la posición GPS actual del cortacésped y sus coordenadas locales, rumbo y precisión si el modelo los proporciona."
     },
+    "capture_map_point": {
+      "name": "Capturar punto del mapa",
+      "description": "Lee las coordenadas locales del cortacésped para registrar un punto en la instalación activa.",
+      "fields": {
+        "expected_installation_id": {
+          "name": "ID de instalación esperado",
+          "description": "Usa el ID de instalación devuelto por Leer elementos del mapa si el cortacésped lo proporciona."
+        }
+      }
+    },
     "get_work_area_mowing": {
       "name": "Leer ajustes de corte del área",
       "description": "Lee los ajustes de corte disponibles en el área seleccionada.",

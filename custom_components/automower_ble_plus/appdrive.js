@@ -58,6 +58,10 @@ class AutomowerAppDrive extends HTMLElement {
         button:disabled { opacity: 0.45; cursor: default !important; }
         button:focus-visible, select:focus-visible { outline: 3px solid var(--primary-color, #007c88); outline-offset: 4px; }
         #status { min-height: 1.3em; }
+        :host([embedded]) main { padding: 0; }
+        :host([embedded]) header { display: none; }
+        :host([embedded]) section { gap: 0.55rem; padding-top: 0.65rem; }
+        :host([embedded]) #stick { box-sizing: border-box; width: min(100%, 10rem); }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
       </style>
       <main>
@@ -103,6 +107,23 @@ class AutomowerAppDrive extends HTMLElement {
     this._load();
   }
 
+  set embeddedEntryId(entryId) {
+    this.entryId = entryId;
+    this.toggleAttribute("embedded", Boolean(entryId));
+  }
+
+  get controlActive() {
+    return Boolean(this.held || this.releasing);
+  }
+
+  set blocked(blocked) {
+    if (this.entryId) this.stick.disabled = blocked;
+  }
+
+  stopControl() {
+    return this._release();
+  }
+
   connectedCallback() {
     document.addEventListener("visibilitychange", this.onHide);
     window.addEventListener("blur", this.onBlur);
@@ -131,6 +152,10 @@ class AutomowerAppDrive extends HTMLElement {
     const hass = this._hass;
     if (!this.isConnected || !hass || this.loadedConnection === hass.connection) return;
     this.loadedConnection = hass.connection;
+    if (this.entryId) {
+      this.status.textContent = this.copy.ready;
+      return;
+    }
     this.stick.disabled = true;
     this.status.textContent = this.copy.loading;
     try {
@@ -183,12 +208,13 @@ class AutomowerAppDrive extends HTMLElement {
   }
 
   async _start(input, axes) {
-    const hold = this.held = { input, hass: this._hass, entry_id: this.select.value };
+    const hold = this.held = { input, hass: this._hass, entry_id: this.entryId || this.select.value };
     this._move(axes);
     this.stick.setAttribute("aria-pressed", "true");
     this.stop.disabled = false;
     this.select.disabled = true;
     this.status.textContent = this.copy.starting;
+    this.dispatchEvent(new Event("appdrive-activity"));
     try {
       hold.subscription = await hold.hass.connection.subscribeMessage(({ token }) => {
         if (this.held !== hold || hold.token) return;
@@ -228,16 +254,22 @@ class AutomowerAppDrive extends HTMLElement {
     this.stop.disabled = true;
     this.select.disabled = false;
     this.status.textContent = this.releasing ? this.copy.stopping : this.copy.ready;
+    this.dispatchEvent(new Event("appdrive-activity"));
     try {
-      if (hold.token) await hold.hass.callWS({
-        type: `${DOMAIN}/appdrive_release`, entry_id: hold.entry_id, token: hold.token,
-      });
+      if (hold.token) {
+        await hold.hass.callWS({
+          type: `${DOMAIN}/appdrive_release`, entry_id: hold.entry_id, token: hold.token,
+        });
+        this.stopUnconfirmed = false;
+      }
     } catch (releaseError) {
+      this.stopUnconfirmed = true;
       error = releaseError;
     } finally {
       if (hold.subscription) hold.subscription().catch(() => {});
       this.releasing = false;
       if (!this.held) this.status.textContent = error?.message || (error ? this.copy.failed : this.copy.stopped);
+      this.dispatchEvent(new Event("appdrive-activity"));
     }
   }
 }

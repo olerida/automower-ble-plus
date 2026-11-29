@@ -3098,6 +3098,41 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     f"Could not read the mower's position: {err}"
                 ) from err
 
+    async def async_capture_map_point(
+        self, expected_installation_id: int | None
+    ) -> dict:
+        """Read a local waypoint after manual driving has stopped."""
+        async with self._operation_lock:
+            try:
+                if (
+                    self._appdrive_control is not None
+                    or self.appdrive_manoeuvre is not None
+                    or self.docking_installation_active
+                    or self.wire_test_active
+                ):
+                    raise ValueError(
+                        "Stop the active manoeuvre before recording a point"
+                    )
+                await self._async_connect()
+                await self._async_confirm_map_installation(expected_installation_id)
+                pose = await async_read_local_pose(self.client)
+                await self._async_confirm_map_installation(expected_installation_id)
+                if not pose or "x_mm" not in pose:
+                    raise ValueError(
+                        "The mower does not report a usable local position"
+                    )
+                return {
+                    "local": {
+                        "x_mm": pose["x_mm"],
+                        "y_mm": pose["y_mm"],
+                        "xy_accuracy_mm": pose["local_position_accuracy"],
+                    }
+                }
+            except (CommandRejected, MowerConnectionError, ValueError) as err:
+                raise HomeAssistantError(
+                    f"Could not capture a map point: {err}"
+                ) from err
+
     async def async_read_loop_signals(self) -> dict:
         """Read the installation's wire-loop measurements over Bluetooth."""
         profile = self.firmware_profile

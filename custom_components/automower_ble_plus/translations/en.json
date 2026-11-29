@@ -1329,6 +1329,16 @@
       "name": "Read mower position",
       "description": "Read the mower's current GPS position and its local coordinates, heading and accuracy when supported."
     },
+    "capture_map_point": {
+      "name": "Capture map point",
+      "description": "Read the mower's local coordinates for a waypoint in the active installation.",
+      "fields": {
+        "expected_installation_id": {
+          "name": "Expected installation ID",
+          "description": "Use the installation ID returned by Read map features when the mower reports one."
+        }
+      }
+    },
     "get_work_area_mowing": {
       "name": "Read work area mowing settings",
       "description": "Read the mowing settings available in the selected area.",

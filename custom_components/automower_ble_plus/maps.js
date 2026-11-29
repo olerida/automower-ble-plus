@@ -55,6 +55,8 @@ const COPY = {
     save: "Save", cancel: "Cancel", close: "Close", fit: "Fit map", zoomIn: "Zoom in", zoomOut: "Zoom out",
     point: "Point", addPoint: "Add point", removePoint: "Remove point",
     usePosition: "Use mower position", points: "Points (mm)", metre: "m",
+    mapDrive: "Drive to a waypoint", waypointAdded: "Mower position added.",
+    waypointExists: "A waypoint already uses this position.",
     canvas: "Map of the mower installation", draw: "Click to add a point or drag a point to move it.",
     drawRewilding: "Drag inside the zone to move it. Drag a point to reshape it.",
     active: "Mower position", pick: "Select a feature on the map or in the list.",
@@ -108,6 +110,8 @@ const COPY = {
     save: "Guardar", cancel: "Cancelar", close: "Cerrar", fit: "Ajustar mapa", zoomIn: "Acercar", zoomOut: "Alejar",
     point: "Punto", addPoint: "Añadir punto", removePoint: "Quitar punto",
     usePosition: "Usar posición del robot", points: "Puntos (mm)", metre: "m",
+    mapDrive: "Conducir hasta un punto", waypointAdded: "Posición del cortacésped añadida.",
+    waypointExists: "Ya hay un punto en esta posición.",
     canvas: "Mapa de la instalación del cortacésped",
     draw: "Pulsa el plano para añadir un punto o arrastra un punto para moverlo.",
     drawRewilding: "Arrastra el interior para mover la zona. Arrastra un punto para cambiar su forma.",
@@ -261,6 +265,8 @@ class AutomowerMaps extends HTMLElement {
         #add, #review-docking { margin-top: 0.65rem; }
         #docking-preview { display: grid; gap: 0.65rem; }
         #editor-note, #selection-hint { color: var(--muted); font-size: 0.82rem; }
+        #map-drive { margin-bottom: 0.65rem; }
+        #map-drive summary { cursor: pointer; }
         #points { display: grid; gap: 0.28rem; max-height: 12rem; overflow: auto; }
         .point { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.24rem; align-items: center; }
         .point input { width: 100%; height: 2rem; padding: 0.25rem; font-variant-numeric: tabular-nums; }
@@ -349,6 +355,10 @@ class AutomowerMaps extends HTMLElement {
               <label id="full-day-field" class="checkbox"><input id="full-day" type="checkbox"><span data-text="fullDay"></span></label>
               <div id="geometry-fields">
                 <p id="editor-note" data-text="draw"></p>
+                <details id="map-drive" hidden>
+                  <summary data-text="mapDrive"></summary>
+                  <div id="drive-controls"></div>
+                </details>
                 <div class="actions">
                   <button type="button" id="add-point" data-text="addPoint"></button>
                   <button type="button" id="position-point" data-text="usePosition"></button>
@@ -432,6 +442,7 @@ class AutomowerMaps extends HTMLElement {
       ui[mode].addEventListener("click", () => this._begin(mode));
     }
     ui.cancel.addEventListener("click", () => this._closeDraft());
+    ui["map-drive"].addEventListener("toggle", () => this._toggleMapDrive());
     ui["resume-later"].addEventListener("click", () => this._saveDraftForLater());
     ui["resume-draft"].addEventListener("click", () => this._resumeDraft());
     ui["discard-draft"].addEventListener("click", () => this._updateSavedDraft(null));
@@ -506,6 +517,8 @@ class AutomowerMaps extends HTMLElement {
     const connectionChanged = this._hass?.connection !== hass.connection;
     const copy = hass.language?.startsWith("es") ? COPY.es : COPY.en;
     this._hass = hass;
+    const drive = this.ui["drive-controls"].firstElementChild;
+    if (drive) drive.hass = hass;
     if (this.copy !== copy) {
       this.copy = copy;
       this._localize();
@@ -744,13 +757,19 @@ class AutomowerMaps extends HTMLElement {
     }
     const editingGeometry = this.draft.mode !== "settings";
     this.canvas.dataset.drawing = String(editingGeometry && !this.busy);
-    ui["position-point"].hidden = !this.pose;
+    const showDrive = editingGeometry && this.map?.map_type === "site" && this.mower?.appdrive && this.mower.entry_id;
+    const drive = ui["drive-controls"].firstElementChild;
+    const driveActive = Boolean(drive?.controlActive);
+    if (drive) drive.blocked = this.busy;
+    ui["map-drive"].hidden = !showDrive;
+    ui["position-point"].hidden = !this.pose && !showDrive;
+    ui["position-point"].disabled = this.busy || driveActive || Boolean(drive?.stopUnconfirmed);
     ui["editor-note"].textContent = this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
       ? this.copy.drawRewilding : this.copy.draw;
     const validPoints = this.draft.points.every(validMapPoint);
     ui["resume-later"].hidden = this.draft.mode !== "add" || !this.savedDraftKey;
-    ui["resume-later"].disabled = this.busy || !validPoints || !this.draft.points.length;
-    ui.save.disabled = this.busy
+    ui["resume-later"].disabled = this.busy || driveActive || !validPoints || !this.draft.points.length;
+    ui.save.disabled = this.busy || driveActive
       || (!ui["name-field"].hidden && !ui.name.value.trim())
       || (!ui["width-field"].hidden && (!ui.width.value || !ui.width.validity.valid))
       || (editingGeometry && (!validPoints || this.draft.points.length < (LINE_TYPES.has(this.draft.type) ? 2 : 3)));
@@ -809,9 +828,34 @@ class AutomowerMaps extends HTMLElement {
   _closeDraft() {
     this.draft = null;
     this.drag = null;
+    this.ui["map-drive"].open = false;
+    this.ui["drive-controls"].replaceChildren();
     this.canvas.dataset.drawing = "false";
     this._renderActions();
     this._draw();
+  }
+
+  async _toggleMapDrive() {
+    const section = this.ui["map-drive"];
+    const controls = this.ui["drive-controls"];
+    if (!section.open) {
+      controls.firstElementChild?.stopControl();
+      return;
+    }
+    if (section.hidden || controls.firstElementChild) return;
+    const draft = this.draft;
+    try {
+      await import("./appdrive.js");
+      if (!this.isConnected || this.draft !== draft || !section.open || controls.firstElementChild) return;
+      const drive = document.createElement("automower-ble-appdrive");
+      drive.embeddedEntryId = this.mower.entry_id;
+      drive.hass = this._hass;
+      drive.addEventListener("appdrive-activity", () => this._renderActions());
+      controls.append(drive);
+      this._renderActions();
+    } catch (error) {
+      if (this.isConnected && this.draft === draft) this._status(error.message || this.copy.failed, true);
+    }
   }
 
   async _readSavedDraft(key) {
@@ -899,16 +943,23 @@ class AutomowerMaps extends HTMLElement {
   }
 
   async _addMowerPoint() {
-    if (this.busy || !this.draft || !this.pose) return;
+    if (!this.draft || this.draft.mode === "settings"
+      || this.ui["position-point"].hidden || this.ui["position-point"].disabled) return;
     const draft = this.draft;
     this.busy = true;
     this._renderActions();
     try {
-      const pose = (await this._action("get_position")).local;
+      const data = {};
+      if (Number.isInteger(this.map.installation_id)) data.expected_installation_id = this.map.installation_id;
+      const pose = (await this._action("capture_map_point", data)).local;
       if (this.draft !== draft) return;
-      if (!Number.isInteger(pose?.x_mm) || !Number.isInteger(pose?.y_mm)) throw new Error(this.copy.failed);
+      if (!validMapPoint(pose)) throw new Error(this.copy.failed);
       this.pose = pose;
+      if (draft.points.some(point => point.x_mm === pose.x_mm && point.y_mm === pose.y_mm)) {
+        throw new Error(this.copy.waypointExists);
+      }
       draft.points.push({ x_mm: pose.x_mm, y_mm: pose.y_mm });
+      this._status(this.copy.waypointAdded);
     } catch (error) {
       if (this.draft === draft) this._status(error.message || this.copy.failed, true);
     } finally {
