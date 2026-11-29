@@ -5550,6 +5550,143 @@ async def test_reset_power_cycle_falls_back_only_when_unsupported(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    ("action", "duration", "task_count", "expected_mode", "planner_operation"),
+    [
+        ("park", None, 2, 0, 5),
+        ("park", None, 0, 2, None),
+        ("park_for", 2700, 2, 0, 4),
+        ("park_indefinitely", None, 2, 2, None),
+        ("resume_schedule", None, 2, 0, 6),
+        ("mow_for", 2700, 2, 0, 3),
+    ],
+)
+async def test_mower_action_applies_mode_and_override_before_the_trigger(
+    tmp_path,
+    monkeypatch,
+    action,
+    duration,
+    task_count,
+    expected_mode,
+    planner_operation,
+):
+    coordinator = MowerCoordinator(HomeAssistant(str(tmp_path)), _entry())
+    client = coordinator.client = FakeAutomower420()
+    read_mode = Command(4586, 1)
+    set_mode = Command(4586, 0)
+    start = Command(4586, 4)
+    count = Command(4690, 4)
+    client.values[read_mode, b""] = b"\x02"
+    client.values[count, b""] = U32.pack(task_count)
+    client.values[set_mode, bytes([expected_mode])] = b""
+    client.values[start, b""] = b""
+    expected = []
+    if action == "park":
+        expected.append((count, b""))
+    if action in ("park_for", "mow_for") or (action == "park" and task_count):
+        expected.append((read_mode, b""))
+    expected.append((set_mode, bytes([expected_mode])))
+    if planner_operation is not None:
+        override = (
+            Command(4658, planner_operation),
+            U32.pack(duration) if duration else b"",
+        )
+        client.values[override] = b""
+        expected.append(override)
+    expected.append((start, b""))
+    monkeypatch.setattr(coordinator, "async_request_refresh", AsyncMock())
+
+    await coordinator.async_mower_action(action, duration)
+
+    assert client.calls == expected
+    coordinator.async_request_refresh.assert_awaited_once()
+    await coordinator.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["park_for", "mow_for"])
+async def test_rejected_temporary_override_restores_the_previous_mower_mode(
+    tmp_path, monkeypatch, action
+):
+    coordinator = MowerCoordinator(HomeAssistant(str(tmp_path)), _entry())
+    client = coordinator.client = FakeAutomower420()
+    read_mode = Command(4586, 1)
+    set_mode = Command(4586, 0)
+    planner = Command(4658, 4 if action == "park_for" else 3)
+    client.values[read_mode, b""] = b"\x02"
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if operation == set_mode:
+            client.calls.append((operation, payload))
+            client.values[read_mode, b""] = payload
+            return b""
+        if operation == planner:
+            client.calls.append((operation, payload))
+            raise CommandRejected(operation, ResponseResult.NOT_ALLOWED)
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    with pytest.raises(HomeAssistantError, match="NOT_ALLOWED"):
+        await coordinator.async_mower_action(action, 3600)
+    assert client.calls == [
+        (read_mode, b""),
+        (set_mode, b"\0"),
+        (planner, U32.pack(3600)),
+        (set_mode, b"\x02"),
+    ]
+    assert client.values[read_mode, b""] == b"\x02"
+    await coordinator.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "state", "activity", "confirmed"),
+    [
+        ("park_indefinitely", MowerState.IN_OPERATION, MowerActivity.GOING_HOME, True),
+        ("park_indefinitely", MowerState.PAUSED, MowerActivity.CHARGING, False),
+        ("resume_schedule", MowerState.RESTRICTED, MowerActivity.PARKED, True),
+        ("resume_schedule", MowerState.PAUSED, MowerActivity.PARKED, False),
+    ],
+)
+async def test_unknown_trigger_response_checks_the_requested_mower_state(
+    tmp_path, monkeypatch, action, state, activity, confirmed
+):
+    coordinator = MowerCoordinator(HomeAssistant(str(tmp_path)), _entry())
+    client = coordinator.client = FakeAutomower420()
+    start = Command(4586, 4)
+    client.values.update(
+        {
+            (Command(4586, 0), b"\x02"): b"",
+            (Command(4586, 0), b"\x00"): b"",
+            (Command(4658, 6), b""): b"",
+            (Command(4586, 2), b""): bytes([state]),
+            (Command(4586, 3), b""): bytes([activity]),
+        }
+    )
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if operation == start:
+            client.calls.append((operation, payload))
+            raise CommandRejected(operation, ResponseResult.UNKNOWN_ERROR)
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator, "async_request_refresh", AsyncMock())
+    monkeypatch.setattr(coordinator_module.asyncio, "sleep", AsyncMock())
+    if confirmed:
+        await coordinator.async_mower_action(action)
+        coordinator.async_request_refresh.assert_awaited_once()
+    else:
+        with pytest.raises(HomeAssistantError, match="UNKNOWN_ERROR"):
+            await coordinator.async_mower_action(action)
+        coordinator.async_request_refresh.assert_not_awaited()
+    assert client.calls.count((start, b"")) == 1
+    await coordinator.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     ("duration", "mission_id"), [(None, None), (1800, None), (1800, 11)]
 )
 async def test_secondary_area_uses_the_apps_manual_start_sequence(

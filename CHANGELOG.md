@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.61.0
+
+- Parking and **Resume schedule** now use the complete Bluetooth command sequence from Automower Connect, including when the mower is paused.
+- Timed mowing and parking switch to scheduled mode when required. If the mower rejects the override, Home Assistant attempts to restore the previous mode.
+
 ## v0.60.0
 
 - Start, monitor and stop supported charging station manoeuvres within **Automower Maps → Drive to a waypoint**.

@@ -9,6 +9,7 @@ from functools import partial
 from hashlib import sha256
 from struct import error as StructError
 from time import monotonic
+from typing import Literal
 from uuid import uuid4
 
 from automower_ble.models import MowerModels
@@ -2240,7 +2241,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             if err.result != ResponseResult.NOT_AVAILABLE:
                 raise
 
-    async def _async_start(self) -> None:
+    async def _async_start(
+        self, intent: Literal["mow", "park", "schedule"] = "mow"
+    ) -> None:
         try:
             await self.client.command(_START)
         except CommandRejected as err:
@@ -2250,11 +2253,52 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             await asyncio.sleep(2)
             state = await self._read(Reading(GET_STATE, U8))
             activity = await self._read(Reading(GET_ACTIVITY, U8))
-            if state != MowerState.IN_OPERATION or activity not in (
+            parked = activity in (
+                MowerActivity.GOING_HOME,
+                MowerActivity.CHARGING,
+                MowerActivity.PARKED,
+            )
+            mowing = state == MowerState.IN_OPERATION and activity in (
                 MowerActivity.GOING_OUT,
                 MowerActivity.MOWING,
-            ):
+            )
+            if intent == "park":
+                confirmed = parked and state in (
+                    MowerState.IN_OPERATION,
+                    MowerState.RESTRICTED,
+                )
+            elif intent == "schedule":
+                confirmed = mowing or (
+                    state in (MowerState.IN_OPERATION, MowerState.RESTRICTED)
+                    and (parked or activity == MowerActivity.NONE)
+                )
+            else:
+                confirmed = mowing
+            if not confirmed:
                 raise
+
+    async def _async_apply_auto_override(
+        self, command: Command, payload: bytes = b""
+    ) -> None:
+        previous = ModeOfOperation(await self._read(READINGS["operation_mode"]))
+        try:
+            if previous != ModeOfOperation.AUTO:
+                await self.client.command(_SET_MODE, U8.pack(ModeOfOperation.AUTO))
+            await self.client.command(command, payload)
+        except CommandRejected, MowerConnectionError:
+            if previous != ModeOfOperation.AUTO and self.client.is_connected():
+                with suppress(CommandRejected, MowerConnectionError):
+                    await self.client.command(_SET_MODE, U8.pack(previous))
+            raise
+
+    async def _async_park(
+        self, override: Command | None = None, payload: bytes = b""
+    ) -> None:
+        if override is None:
+            await self.client.command(_SET_MODE, U8.pack(ModeOfOperation.HOME))
+        else:
+            await self._async_apply_auto_override(override, payload)
+        await self._async_start("park")
 
     async def _async_mow_for(
         self,
@@ -2263,15 +2307,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         *,
         mode: ModeOfOperation = ModeOfOperation.AUTO,
     ) -> None:
+        command = _MOW_FOR if mission_id is None else _MOW_AREA
+        payload = U32.pack(duration)
+        if mission_id is not None:
+            payload += U32.pack(mission_id)
         if mode == ModeOfOperation.AUTO:
-            await self._async_clear_override()
-        await self.client.command(_SET_MODE, U8.pack(mode))
-        if mission_id is None:
-            await self.client.command(_MOW_FOR, U32.pack(duration))
+            await self._async_apply_auto_override(command, payload)
         else:
-            await self.client.command(
-                _MOW_AREA, U32.pack(duration) + U32.pack(mission_id)
-            )
+            await self.client.command(_SET_MODE, U8.pack(mode))
+            await self.client.command(command, payload)
         await self._async_start()
 
     async def async_mower_action(
@@ -2293,17 +2337,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         await self._async_mow_for(10800)
                 elif action == "park":
                     count = U32.unpack(await self.client.command(_GET_TASK_COUNT))[0]
-                    if count:
-                        await self.client.command(_PARK_UNTIL_NEXT_START)
-                    else:
-                        await self.client.command(_SET_MODE, b"\x02")
+                    await self._async_park(_PARK_UNTIL_NEXT_START if count else None)
                 elif action == "pause":
                     await self.client.command(_PAUSE)
                 elif action == "resume_schedule":
+                    await self.client.command(_SET_MODE, U8.pack(ModeOfOperation.AUTO))
                     await self._async_clear_override()
-                    await self.client.command(_SET_MODE, b"\0")
+                    await self._async_start("schedule")
                 elif action == "park_indefinitely":
-                    await self.client.command(_SET_MODE, b"\x02")
+                    await self._async_park()
                 elif action == "park_at_point_of_interest":
                     await self._async_park_at_point_of_interest()
                 elif action == "reset_blade_usage":
@@ -2327,7 +2369,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             await self._async_check_work_area(mission_id)
                         await self._async_mow_for(duration, mission_id)
                     else:
-                        await self.client.command(_PARK_FOR, U32.pack(duration))
+                        await self._async_park(_PARK_FOR, U32.pack(duration))
                 elif (
                     action == "spot_cut"
                     and self.firmware_profile is not None
