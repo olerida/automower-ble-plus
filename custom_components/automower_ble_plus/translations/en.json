@@ -48,12 +48,24 @@
           "reset": "Reset user settings",
           "change_pin": "Change PIN",
           "lawn_coverage": "Lawn coverage",
+          "exit_angles": "Exit angles",
           "request_connect_pairing_code": "Get Automower Connect pairing code",
           "remove_connect_pairings": "Remove paired Automower Connect accounts",
           "regenerate_aim_map": "Regenerate AIM map",
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
           "change_epos_boundary": "Change perimeter type",
           "station_pairing": "Pair charging station"
+        }
+      },
+      "exit_angles": {
+        "title": "Exit angles",
+        "description": "Set the angles the mower can use when it leaves the charging station to start cutting nearby. Departures that follow a wire use the Lawn coverage settings. Sector 2 receives the remaining share of departures.",
+        "data": {
+          "sector_1_start_angle": "Sector 1 minimum angle",
+          "sector_1_end_angle": "Sector 1 maximum angle",
+          "sector_2_start_angle": "Sector 2 minimum angle",
+          "sector_2_end_angle": "Sector 2 maximum angle",
+          "sector_1_proportion": "Share of departures using sector 1"
         }
       },
       "lawn_coverage": {
@@ -234,6 +246,9 @@
     },
     "error": {
       "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
+      "exit_angles_changed": "The exit angles or active installation changed. Review the updated values before saving.",
+      "exit_angles_invalid": "Enter whole numbers within the displayed limits. Each minimum angle must be at or below its maximum.",
+      "exit_angles_failed": "The mower could not save the exit angles. Home Assistant verified the previous settings.",
       "lawn_coverage_total": "The starting point percentages for active points must add up to 100% or less.",
       "lawn_coverage_whole_numbers": "Enter whole numbers for distance and departure percentages.",
       "lawn_coverage_failed": "The mower could not save the lawn coverage settings. Check the Bluetooth connection and try again.",
@@ -256,6 +271,9 @@
     },
     "abort": {
       "lawn_coverage_unavailable": "Lawn coverage is currently unavailable on this mower.",
+      "exit_angles_unavailable": "Exit angles are currently unavailable on this mower.",
+      "exit_angles_saved": "The mower confirmed both departure sectors.",
+      "exit_angles_unconfirmed": "Home Assistant could not verify the exit angles. Reopen Exit angles to read the values stored on the mower.",
       "lawn_coverage_saved": "The mower confirmed the new lawn coverage settings.",
       "lawn_coverage_unconfirmed": "Home Assistant could not confirm all changes. Open Lawn coverage again to check the settings stored on the mower.",
       "mower_unavailable": "This mower's Home Assistant entry is unavailable.",

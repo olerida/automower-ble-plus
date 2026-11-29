@@ -48,12 +48,24 @@
           "reset": "Restablecer ajustes",
           "change_pin": "Cambiar el PIN",
           "lawn_coverage": "Cobertura del césped",
+          "exit_angles": "Ángulos de salida",
           "request_connect_pairing_code": "Obtener código de vinculación de Automower Connect",
           "remove_connect_pairings": "Desvincular las cuentas de Automower Connect",
           "regenerate_aim_map": "Volver a generar el mapa AIM",
           "setup_epos_origin": "Configurar origen EPOS de Husqvarna Cloud",
           "change_epos_boundary": "Cambiar tipo de perímetro",
           "station_pairing": "Emparejar base de carga"
+        }
+      },
+      "exit_angles": {
+        "title": "Ángulos de salida",
+        "description": "Configura las direcciones que puede tomar el cortacésped al salir de la base para cortar cerca de ella. Las salidas que siguen un cable se ajustan en Cobertura del césped. El sector 2 recibe el resto de las salidas.",
+        "data": {
+          "sector_1_start_angle": "Ángulo mínimo del sector 1",
+          "sector_1_end_angle": "Ángulo máximo del sector 1",
+          "sector_2_start_angle": "Ángulo mínimo del sector 2",
+          "sector_2_end_angle": "Ángulo máximo del sector 2",
+          "sector_1_proportion": "Porcentaje de salidas por el sector 1"
         }
       },
       "lawn_coverage": {
@@ -234,6 +246,9 @@
     },
     "error": {
       "lawn_coverage_changed": "Han cambiado los puntos de inicio o la instalación activa. Revisa los ajustes actualizados antes de guardar.",
+      "exit_angles_changed": "Los ángulos de salida o la instalación activa han cambiado. Revisa los valores actualizados antes de guardar.",
+      "exit_angles_invalid": "Introduce números enteros dentro de los límites indicados. Cada ángulo mínimo debe ser igual o inferior a su máximo.",
+      "exit_angles_failed": "El cortacésped no pudo guardar los ángulos de salida. Home Assistant comprobó los ajustes anteriores.",
       "lawn_coverage_total": "Los porcentajes de los puntos activos deben sumar como máximo el 100%.",
       "lawn_coverage_whole_numbers": "Introduce números enteros para la distancia y los porcentajes de salida.",
       "lawn_coverage_failed": "El cortacésped no ha podido guardar la cobertura. Comprueba la conexión Bluetooth y vuelve a intentarlo.",
@@ -256,6 +271,9 @@
     },
     "abort": {
       "lawn_coverage_unavailable": "La cobertura del césped no está disponible en este cortacésped en este momento.",
+      "exit_angles_unavailable": "Los ángulos de salida no están disponibles en este cortacésped.",
+      "exit_angles_saved": "El cortacésped confirmó los dos sectores de salida.",
+      "exit_angles_unconfirmed": "Home Assistant no pudo verificar los ángulos de salida. Vuelve a abrir el ajuste para consultar los valores guardados en el cortacésped.",
       "lawn_coverage_saved": "El cortacésped ha confirmado los nuevos ajustes de cobertura.",
       "lawn_coverage_unconfirmed": "Home Assistant no ha podido confirmar todos los cambios. Abre Cobertura del césped para comprobar los ajustes guardados en el cortacésped.",
       "mower_unavailable": "La entrada de este cortacésped no está disponible en Home Assistant.",

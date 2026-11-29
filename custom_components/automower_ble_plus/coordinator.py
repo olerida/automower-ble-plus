@@ -102,10 +102,19 @@ from .epos import (
     docking_result_from_event,
     is_epos_update,
 )
+from .exit_angles import (
+    EXIT_ANGLE_LAYOUT,
+    GET_EXIT_ANGLES,
+    ExitAnglesError,
+    ExitAnglesSnapshot,
+    exit_angle_changes,
+)
 from .faults import CONFIRM_ERROR, FAULT_READINGS
 from .features import (
     CONNECT_ENABLED_KEY,
     CONNECT_FAMILY,
+    EXIT_ANGLE_KEYS,
+    EXIT_ANGLE_PAIRS,
     GET_ACTIVITY,
     GET_BATTERY,
     GET_FIRMWARE,
@@ -518,6 +527,22 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             and f"starting_point_{index}_proportion" in data
             for index in self._starting_point_indexes
         )
+
+    @property
+    def can_edit_exit_angles(self) -> bool:
+        """Offer both departure sectors when all their controls are detected."""
+        return (self.data or {}).get("epos_enabled") != 1 and all(
+            key in self.setting_variants for key in EXIT_ANGLE_KEYS
+        )
+
+    @property
+    def exit_angle_settings(self) -> dict[str, Setting]:
+        """Return the detected settings for the two departure sectors."""
+        return {
+            setting.key: setting
+            for setting in self.settings
+            if setting.key in EXIT_ANGLE_KEYS
+        }
 
     @property
     def can_set_global_height_mm(self) -> bool:
@@ -2132,6 +2157,129 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             raise HomeAssistantError(f"Could not set {setting.key}: {err}") from err
         self.async_set_updated_data({**self.data, setting.key: actual})
         return actual
+
+    async def _async_read_exit_angles(self) -> ExitAnglesSnapshot:
+        installation = await async_active_installation_id(self.client)
+        if await async_epos_enabled(self.client):
+            raise ValueError("Exit angles require a boundary-wire installation")
+        try:
+            _, *angles = EXIT_ANGLE_LAYOUT.unpack(
+                await self.client.command(GET_EXIT_ANGLES)
+            )
+        except CommandRejected as err:
+            if not err.unsupported and err.result != ResponseResult.NOT_AVAILABLE:
+                raise
+            angles = [
+                await self._read(self.setting_variants[key].read)
+                for key in EXIT_ANGLE_KEYS
+            ]
+        values = dict(zip(EXIT_ANGLE_KEYS, angles, strict=True))
+        for key, setting in self.exit_angle_settings.items():
+            setting.encode(self.setting_variants[key], values[key])
+        await self._async_confirm_map_installation(installation)
+        return ExitAnglesSnapshot(installation, values)
+
+    async def async_read_exit_angles(self) -> ExitAnglesSnapshot:
+        """Get both sectors before displaying the wired exit angle editor."""
+        async with self._operation_lock:
+            try:
+                if not self.can_edit_exit_angles:
+                    raise ValueError("Exit angles are not available")
+                await self._async_connect()
+                return await self._async_read_exit_angles()
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise HomeAssistantError(f"Could not read exit angles: {err}") from err
+
+    async def _async_write_exit_angles(
+        self,
+        before: ExitAnglesSnapshot,
+        values: dict[str, int],
+        attempted: dict[str, int],
+    ) -> ExitAnglesSnapshot:
+        settings = self.exit_angle_settings
+        for key in exit_angle_changes(before.values, values):
+            await self._async_confirm_map_installation(before.installation_id)
+            variant = self.setting_variants[key]
+            if await self._read(variant.read) != before.values[key]:
+                raise ValueError("The exit angles changed during the update")
+            attempted[key] = values[key]
+            await self.client.command(
+                variant.write, settings[key].encode(variant, values[key])
+            )
+            if await self._read(variant.read) != values[key]:
+                raise ValueError("The mower did not confirm the exit angle setting")
+        actual = await self._async_read_exit_angles()
+        if actual != ExitAnglesSnapshot(before.installation_id, values):
+            raise ValueError("The mower did not confirm both departure sectors")
+        return actual
+
+    async def async_replace_exit_angles(
+        self, expected: ExitAnglesSnapshot, values: dict[str, int]
+    ) -> None:
+        """Verify and save both sectors against the form's original snapshot."""
+        async with self._operation_lock:
+            try:
+                if (
+                    not self.can_edit_exit_angles
+                    or self.appdrive_active
+                    or self.wire_test_active
+                ):
+                    raise ValueError("Exit angles are not currently editable")
+                await self._async_connect()
+                before = await self._async_read_exit_angles()
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise ExitAnglesError("exit_angles_unavailable") from err
+            if before != expected:
+                self.async_set_updated_data({**self.data, **before.values})
+                raise ExitAnglesError("exit_angles_changed", before)
+            settings = self.exit_angle_settings
+            try:
+                if any(values[start] > values[end] for start, end in EXIT_ANGLE_PAIRS):
+                    raise ValueError(
+                        "The start angle must be at or below the end angle"
+                    )
+                for key in EXIT_ANGLE_KEYS:
+                    settings[key].encode(self.setting_variants[key], values[key])
+            except (ValueError, StructError) as err:
+                raise ExitAnglesError("exit_angles_invalid", before) from err
+            attempted: dict[str, int] = {}
+            try:
+                actual = await self._async_write_exit_angles(before, values, attempted)
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                restored = None
+                if self.client.is_connected():
+                    with suppress(
+                        CommandRejected, MowerConnectionError, ValueError, StructError
+                    ):
+                        actual = await self._async_read_exit_angles()
+                        if actual.installation_id == before.installation_id and all(
+                            actual.values[key]
+                            in (before.values[key], attempted.get(key))
+                            for key in EXIT_ANGLE_KEYS
+                        ):
+                            restored = await self._async_write_exit_angles(
+                                actual, before.values, {}
+                            )
+                if restored is not None:
+                    self.async_set_updated_data({**self.data, **restored.values})
+                    raise ExitAnglesError("exit_angles_failed", restored) from err
+                raise ExitAnglesError("exit_angles_unconfirmed") from err
+            self.async_set_updated_data({**self.data, **actual.values})
 
     async def _async_validate_lawn_coverage(self, setting: Setting, value: int) -> None:
         """Check the proposed allocation against each live enabled starting point."""

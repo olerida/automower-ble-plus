@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.62.0
+
+- Open **Configure → Exit angles** to edit both charging station departure sectors and their share of departures together on compatible boundary-wire installations, including the Automower 420.
+- Home Assistant verifies both sectors after saving and checks that the active installation remains the same.
+
 ## v0.61.0
 
 - Parking and **Resume schedule** now use the complete Bluetooth command sequence from Automower Connect, including when the mower is paused.

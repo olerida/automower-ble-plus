@@ -25,6 +25,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import CORE_DOMAIN, DOMAIN
+from .exit_angles import ExitAnglesError, ExitAnglesSnapshot
 from .features import GET_BATTERY, GET_MODEL, MODEL, U8
 from .lawn_coverage import (
     LawnCoverageError,
@@ -207,6 +208,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         self._station_scan_task: asyncio.Task[tuple[int, ...]] | None = None
         self._nearby_station_serials: tuple[int, ...] = ()
         self._lawn_coverage_snapshot: LawnCoverageSnapshot | None = None
+        self._exit_angles_snapshot: ExitAnglesSnapshot | None = None
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         """Offer maintenance for the capabilities this mower reports."""
@@ -219,6 +221,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             for step, supported in (
                 ("wifi", coordinator.can_configure_wifi),
                 ("lawn_coverage", coordinator.can_edit_lawn_coverage),
+                ("exit_angles", coordinator.can_edit_exit_angles),
                 ("station_pairing", coordinator.can_pair_station_by_serial),
                 ("reset", coordinator.can_reset_user_settings),
                 ("change_pin", coordinator.can_change_pin),
@@ -240,6 +243,53 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             return self.async_show_menu(step_id="init", menu_options=options)
         step = options[0] if options else "reset"
         return await getattr(self, f"async_step_{step}")()
+
+    async def async_step_exit_angles(self, user_input=None) -> ConfigFlowResult:
+        """Edit both departure sectors in the active boundary-wire installation."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="exit_angles_unavailable")
+        coordinator = entry.runtime_data
+        if self._exit_angles_snapshot is None:
+            try:
+                self._exit_angles_snapshot = await coordinator.async_read_exit_angles()
+            except HomeAssistantError:
+                return self.async_abort(reason="exit_angles_unavailable")
+        snapshot = self._exit_angles_snapshot
+        errors = {}
+        if user_input is not None:
+            values = {key: int(value) for key, value in user_input.items()}
+            if values != user_input:
+                errors["base"] = "exit_angles_invalid"
+            else:
+                try:
+                    await coordinator.async_replace_exit_angles(snapshot, values)
+                except ExitAnglesError as err:
+                    if err.observed is None:
+                        return self.async_abort(reason=err.reason)
+                    self._exit_angles_snapshot = snapshot = err.observed
+                    if err.reason == "exit_angles_changed":
+                        user_input = None
+                    errors["base"] = err.reason
+                else:
+                    return self.async_abort(reason="exit_angles_saved")
+
+        fields = {}
+        for key, setting in coordinator.exit_angle_settings.items():
+            fields[vol.Required(key, default=(user_input or snapshot.values)[key])] = (
+                selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=setting.minimum,
+                        max=setting.maximum,
+                        step=setting.step,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement=setting.unit,
+                    )
+                )
+            )
+        return self.async_show_form(
+            step_id="exit_angles", data_schema=vol.Schema(fields), errors=errors
+        )
 
     async def async_step_lawn_coverage(self, user_input=None) -> ConfigFlowResult:
         """Edit the active installation's settings for each starting point."""

@@ -65,7 +65,7 @@ from custom_components.automower_ble_plus.connect_module import (
 )
 from custom_components.automower_ble_plus.const import DOMAIN
 from custom_components.automower_ble_plus.coordinator import MowerCoordinator
-from custom_components.automower_ble_plus.features import I16, I32, U16, U32
+from custom_components.automower_ble_plus.features import I16, I32, U8, U16, U32
 from custom_components.automower_ble_plus.firmware import get_firmware_profile
 from custom_components.automower_ble_plus.mapfiles import MapKind
 from custom_components.automower_ble_plus.schedule import ScheduleTask
@@ -530,6 +530,126 @@ async def test_lawn_coverage_editor_saves_a_checked_allocation(
             else:
                 assert result["errors"] == {"base": "lawn_coverage_changed"}
                 assert not writes
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome", ["saved", "legacy_read", "lost_reply", "stale", "installation_changed"]
+)
+async def test_exit_angle_editor_orders_writes_and_checks_the_installation(
+    tmp_path, monkeypatch, outcome
+):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    entry = _entry()
+    client = FakeAutomower420()
+    initial = [80, 110, 250, 290, 60]
+    angles = initial.copy()
+    writes = []
+    aggregate = Command(4716, 12)
+    site = Command(5900, 12)
+    client.values[Command(5900, 17), b""] = b"\x01"
+    client.values[site, b""] = U32.pack(7)
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if operation == aggregate and outcome != "legacy_read":
+            client.calls.append((operation, payload))
+            return pack("<5HB", 600, *angles)
+        if operation.family == 4716 and 2 <= operation.operation <= 11:
+            client.calls.append((operation, payload))
+            index = (operation.operation - 2) // 2
+            codec = U8 if index == 4 else U16
+            if operation.operation % 2 == 0:
+                return codec.pack(angles[index])
+            value = codec.unpack(payload)[0]
+            updated = angles.copy()
+            updated[index] = value
+            assert updated[0] <= updated[1] and updated[2] <= updated[3]
+            angles[:] = updated
+            writes.append((operation.operation, value))
+            if outcome == "lost_reply" and len(writes) == 3:
+                raise MowerConnectionError(
+                    "The mower stored the value but lost the reply"
+                )
+            if outcome == "installation_changed" and len(writes) == 1:
+                client.values[site, b""] = U32.pack(8)
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            coordinator = entry.runtime_data
+            await coordinator.async_refresh_optional()
+            options = hass.config_entries.options
+            menu = await options.async_init(entry.entry_id)
+            assert "exit_angles" in menu["menu_options"]
+            flow_id = menu["flow_id"]
+            form = await options.async_configure(
+                flow_id, {"next_step_id": "exit_angles"}
+            )
+            assert form["step_id"] == "exit_angles"
+            controls = {
+                field.schema: control.config
+                for field, control in form["data_schema"].schema.items()
+            }
+            assert controls["sector_1_start_angle"]["min"] == 45
+            assert controls["sector_2_end_angle"]["max"] == 315
+            assert (aggregate, b"") in client.calls
+            values = dict(zip(controls, (140, 180, 210, 230, 75), strict=True))
+            invalid = await options.async_configure(
+                flow_id, {**values, "sector_1_start_angle": 200}
+            )
+            assert invalid["errors"] == {"base": "exit_angles_invalid"}
+            assert not writes
+            if outcome == "stale":
+                angles[4] = 55
+            result = await options.async_configure(flow_id, values)
+            if outcome == "stale":
+                assert result["errors"] == {"base": "exit_angles_changed"}
+                assert not writes
+                assert coordinator.data["sector_1_proportion"] == 55
+            elif outcome == "lost_reply":
+                assert result["errors"] == {"base": "exit_angles_failed"}
+                assert angles == initial
+                assert writes == [
+                    (5, 180),
+                    (3, 140),
+                    (7, 210),
+                    (3, 80),
+                    (5, 110),
+                    (7, 250),
+                ]
+            elif outcome == "installation_changed":
+                assert result["reason"] == "exit_angles_unconfirmed"
+                assert writes == [(5, 180)]
+            else:
+                assert result["reason"] == "exit_angles_saved"
+                assert writes == [(5, 180), (3, 140), (7, 210), (9, 230), (11, 75)]
+                assert {key: coordinator.data[key] for key in controls} == values
+            coordinator.async_set_updated_data({**coordinator.data, "epos_enabled": 1})
+            assert not coordinator.can_edit_exit_angles
     finally:
         await hass.async_stop(force=True)
 

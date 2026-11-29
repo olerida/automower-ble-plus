@@ -66,6 +66,12 @@ class Reading:
 
 MINIMUM_LEGACY_BOUNDARY_CORRIDOR = Reading(GET_LEGACY_BOUNDARY_CORRIDOR, Struct("<Bx"))
 
+EXIT_ANGLE_PAIRS = (
+    ("sector_1_start_angle", "sector_1_end_angle"),
+    ("sector_2_start_angle", "sector_2_end_angle"),
+)
+EXIT_ANGLE_KEYS = (*EXIT_ANGLE_PAIRS[0], *EXIT_ANGLE_PAIRS[1], "sector_1_proportion")
+
 
 @dataclass(frozen=True, slots=True)
 class SettingVariant:
@@ -312,12 +318,7 @@ def settings_for_model(
             )
         )
     if limits and limits.angle_max:
-        for key, opcode in (
-            ("sector_1_start_angle", 2),
-            ("sector_1_end_angle", 4),
-            ("sector_2_start_angle", 6),
-            ("sector_2_end_angle", 8),
-        ):
+        for opcode, key in zip(range(2, 10, 2), EXIT_ANGLE_KEYS[:-1], strict=True):
             settings.append(
                 Setting(
                     key,
