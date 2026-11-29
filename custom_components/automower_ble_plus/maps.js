@@ -50,6 +50,7 @@ const COPY = {
     point: "Point", addPoint: "Add point", removePoint: "Remove point",
     usePosition: "Use mower position", points: "Points (mm)", metre: "m",
     canvas: "Map of the mower installation", draw: "Click to add a point or drag a point to move it.",
+    drawRewilding: "Drag inside the zone to move it. Drag a point to reshape it.",
     active: "Mower position", pick: "Select a feature on the map or in the list.",
     deleteTitle: "Delete this feature?", deleteArea: "Linked mowing missions will also be removed.",
     reviewDocking: "Review docking point", dockingPreview: "New docking point",
@@ -98,6 +99,7 @@ const COPY = {
     usePosition: "Usar posición del robot", points: "Puntos (mm)", metre: "m",
     canvas: "Mapa de la instalación del cortacésped",
     draw: "Pulsa el plano para añadir un punto o arrastra un punto para moverlo.",
+    drawRewilding: "Arrastra el interior para mover la zona. Arrastra un punto para cambiar su forma.",
     active: "Posición del cortacésped", pick: "Selecciona un elemento en el plano o en la lista.",
     deleteTitle: "¿Eliminar este elemento?",
     deleteArea: "También se eliminarán las misiones de corte vinculadas.",
@@ -111,6 +113,32 @@ const COPY = {
     charging_station: "Estación de carga", unknown: "Elemento del mapa",
   },
 };
+
+function rewildingOutline(features) {
+  const lawn = features.find(feature => feature.type === "work_area")?.points;
+  if (!lawn || lawn.length < 3) return [];
+  const origin = lawn[0];
+  let twiceArea = 0;
+  let minX = origin.x_mm, maxX = origin.x_mm, minY = origin.y_mm, maxY = origin.y_mm;
+  for (const [index, point] of lawn.entries()) {
+    const next = lawn[(index + 1) % lawn.length];
+    twiceArea += (point.x_mm - origin.x_mm) * (next.y_mm - origin.y_mm)
+      - (point.y_mm - origin.y_mm) * (next.x_mm - origin.x_mm);
+    minX = Math.min(minX, point.x_mm);
+    maxX = Math.max(maxX, point.x_mm);
+    minY = Math.min(minY, point.y_mm);
+    maxY = Math.max(maxY, point.y_mm);
+  }
+  const radius = Math.floor(Math.sqrt(Math.abs(twiceArea) * 0.1 / (3 * Math.sqrt(3))));
+  if (radius < 2) return [];
+  return Array.from({ length: 6 }, (_, index) => {
+    const angle = index * Math.PI / 3;
+    return {
+      x_mm: Math.round((minX + maxX) / 2 + radius * Math.cos(angle)),
+      y_mm: Math.round((minY + maxY) / 2 + radius * Math.sin(angle)),
+    };
+  });
+}
 
 function clockSeconds(value) {
   const [hours, minutes, seconds = 0] = value.split(":").map(Number);
@@ -391,6 +419,10 @@ class AutomowerMaps extends HTMLElement {
     ui.draft.addEventListener("submit", event => { event.preventDefault(); this._save(); });
     ui.type.addEventListener("change", () => {
       this.draft.type = ui.type.value;
+      if (this.draft.type === "rewilding_zone" && !this.draft.points.length) {
+        this.draft.points = rewildingOutline(this.background);
+        this._renderPoints();
+      }
       this._toggleEditorFields();
     });
     ui.name.addEventListener("input", () => this._renderActions());
@@ -662,6 +694,8 @@ class AutomowerMaps extends HTMLElement {
     const editingGeometry = this.draft.mode !== "settings";
     this.canvas.dataset.drawing = String(editingGeometry && !this.busy);
     ui["position-point"].hidden = !this.pose;
+    ui["editor-note"].textContent = this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
+      ? this.copy.drawRewilding : this.copy.draw;
     const validPoints = this.draft.points.every(point =>
       [point.x_mm, point.y_mm].every(value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647));
     ui.save.disabled = this.busy
@@ -1148,11 +1182,15 @@ class AutomowerMaps extends HTMLElement {
         const node = this._toCanvas(point);
         return Math.hypot(node.x - x, node.y - y) <= 12;
       });
-      if (index < 0) {
-        this._addPoint(this._fromCanvas(x, y));
-      } else {
+      if (index >= 0) {
         this.drag = { id: event.pointerId, index };
         this.canvas.setPointerCapture(event.pointerId);
+      } else if (this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
+        && containsPoint(this.draft.points.map(point => this._toCanvas(point)), x, y, false)) {
+        this.drag = { id: event.pointerId, origin: this._fromCanvas(x, y), points: this.draft.points };
+        this.canvas.setPointerCapture(event.pointerId);
+      } else {
+        this._addPoint(this._fromCanvas(x, y));
       }
       return;
     }
@@ -1165,8 +1203,14 @@ class AutomowerMaps extends HTMLElement {
   _pointerMove(event) {
     if (!this.draft || this.drag?.id !== event.pointerId) return;
     const rect = this.canvas.getBoundingClientRect();
-    this.draft.points[this.drag.index] = this._fromCanvas(
-      event.clientX - rect.left, event.clientY - rect.top);
+    const position = this._fromCanvas(event.clientX - rect.left, event.clientY - rect.top);
+    if (this.drag.origin) {
+      const dx = position.x_mm - this.drag.origin.x_mm;
+      const dy = position.y_mm - this.drag.origin.y_mm;
+      this.draft.points = this.drag.points.map(point => ({ x_mm: point.x_mm + dx, y_mm: point.y_mm + dy }));
+    } else {
+      this.draft.points[this.drag.index] = position;
+    }
     this._draw();
   }
 

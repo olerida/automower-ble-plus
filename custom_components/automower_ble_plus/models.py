@@ -1,5 +1,8 @@
 """Model-specific bounds observed in the Automower Connect app."""
 
+# Husqvarna lists these models for Rewilding Mode on wired AIM installations.
+AIM_REWILDING_MODELS = frozenset({(28, 1), (28, 2), (20, 0), (31, 2), (31, 3)})
+
 # System.GetModel identifies the device by (type, variant). Bounds are HCP mm.
 _BOUNDARY_MODELS = {
     (200, 350): ((32, 1),),

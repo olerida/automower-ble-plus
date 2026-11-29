@@ -164,7 +164,7 @@ from .lawn_coverage import (
     async_replace_lawn_coverage,
 )
 from .map_features import (
-    CREATABLE_MAP_TYPES,
+    CREATABLE_SITE_TYPES,
     MAX_PATH_WIDTH,
     add_map_feature,
     describe_map_features,
@@ -187,6 +187,7 @@ from .mapfiles import (
     async_verify_mowing_area,
 )
 from .models import (
+    AIM_REWILDING_MODELS,
     DEFAULT_MAP_PATH_WIDTH_MINIMUM,
     DEFAULT_TRAVEL_SPEED_CM_PER_SECOND,
     MAP_PATH_WIDTH_MINIMUMS,
@@ -363,6 +364,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self.firmware_profile: FirmwareProfile | None = None
         self._site_map_snapshot: tuple[str, str, bool] | None = None
         self._map_path_min_width = DEFAULT_MAP_PATH_WIDTH_MINIMUM
+        self._supports_aim_rewilding = False
         self._travel_speed_cm_per_second = DEFAULT_TRAVEL_SPEED_CM_PER_SECOND
         self.settings: tuple[Setting, ...] = ()
         self.setting_variants: dict[str, SettingVariant] = {}
@@ -920,6 +922,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         ) as err:
             raise UpdateFailed("Could not identify the mower") from err
         identity = MowerModels.get(model_id)
+        self._supports_aim_rewilding = model_id in AIM_REWILDING_MODELS
         self._map_path_min_width = MAP_PATH_WIDTH_MINIMUMS.get(
             model_id, DEFAULT_MAP_PATH_WIDTH_MINIMUM
         )
@@ -2948,14 +2951,17 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             response["checksum"] = checksum
             response["can_create"] = can_create
             if zone_writable:
-                response["creatable_types"] = (
+                creatable = (
                     ["work_area", "stay_out_zone"]
                     if zone_work_areas
                     else ["stay_out_zone"]
                 )
+                if self._supports_aim_rewilding:
+                    creatable.append("rewilding_zone")
+                response["creatable_types"] = creatable
             elif kind is MapKind.SITE and can_create:
                 profile = self.firmware_profile
-                creatable = list(CREATABLE_MAP_TYPES)
+                creatable = list(CREATABLE_SITE_TYPES)
                 if not site_work_areas:
                     creatable.remove("work_area")
                 if not (profile and profile.park_at_poi) or any(
@@ -4132,6 +4138,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             kind=kind,
             allow_unavailable=True,
         ) as old_svg:
+            if feature_type == "rewilding_zone" and (
+                kind is not MapKind.ZONES or not self._supports_aim_rewilding
+            ):
+                raise ValueError(
+                    "This installation does not support creating rewilding zones"
+                )
             if schedule_full_day and (
                 feature_type != "work_area"
                 or not (

@@ -17,9 +17,10 @@ _PATH_TYPES = {
 _READ_ONLY = {"charging_station", "unknown"}
 _PATH_WIDTH_TYPES = {"transport_path", "poi_path"}
 _MAIN_AREA_ID = "main_area_0"
-_NEW_AREAS = {"work_area": "green", "stay_out_zone": "red"}
+_NEW_AREAS = {"work_area": "green", "stay_out_zone": "red", "rewilding_zone": "red"}
 _NEW_PATHS = {"transport_path": "blue", "poi_path": "cyan"}
-CREATABLE_MAP_TYPES = (*_NEW_AREAS, *_NEW_PATHS)
+CREATABLE_SITE_TYPES = ("work_area", "stay_out_zone", *_NEW_PATHS)
+CREATABLE_MAP_TYPES = (*CREATABLE_SITE_TYPES, "rewilding_zone")
 MAX_PATH_WIDTH = 5000
 MIN_COORDINATE = -(1 << 31)
 MAX_COORDINATE = (1 << 31) - 1
@@ -49,7 +50,7 @@ def _editable(shape: Element, kind: MapKind, zone_work_areas: bool) -> bool:
     feature_type = _feature_type(shape, kind)
     if kind is MapKind.ZONES:
         return bool(shape.get("id")) and (
-            feature_type == "stay_out_zone"
+            feature_type in {"stay_out_zone", "rewilding_zone"}
             or (zone_work_areas and feature_type == "work_area")
         )
     return (
@@ -280,13 +281,14 @@ def add_map_feature(
     kind: MapKind = MapKind.SITE,
     zone_work_areas: bool = False,
 ) -> str:
-    """Append an app-supported polygon or path to the active site map."""
+    """Append an app-supported polygon or path to the active map."""
     if (
         feature_type not in CREATABLE_MAP_TYPES
         or kind is MapKind.GENERATED
+        or (kind is MapKind.SITE and feature_type not in CREATABLE_SITE_TYPES)
         or (
             kind is MapKind.ZONES
-            and feature_type != "stay_out_zone"
+            and feature_type not in {"stay_out_zone", "rewilding_zone"}
             and (not zone_work_areas or feature_type != "work_area")
         )
     ):
@@ -311,6 +313,8 @@ def add_map_feature(
         attributes.update(
             fill=_NEW_AREAS[feature_type], stroke=_NEW_AREAS[feature_type]
         )
+        if feature_type == "rewilding_zone":
+            attributes["rewildingzone"] = "true"
     else:
         if width_mm is None:
             raise ValueError("Enter the width of the new path in millimetres")

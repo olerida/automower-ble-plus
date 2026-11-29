@@ -4344,6 +4344,7 @@ async def test_read_legacy_aim_maps_through_home_assistant(tmp_path, monkeypatch
         assert (await coordinator.async_read_zone_map())["svg"] == maps[103].decode()
         zones = await coordinator.async_read_map_features(MapKind.ZONES)
         assert not zones["can_create"]
+        assert "creatable_types" not in zones
         assert zones["features"][0]["id"] == "zone"
         assert not zones["features"][0]["editable"]
         previous = coordinator.data["map_generated_preview"]
@@ -4522,7 +4523,7 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
             await hass.async_block_till_done()
             baseline = await map_action("get_map_features")
             assert baseline["features"] == []
-            assert baseline["creatable_types"] == ["stay_out_zone"]
+            assert baseline["creatable_types"] == ["stay_out_zone", "rewilding_zone"]
             assert "can_schedule_full_day" not in baseline
             points = [
                 {"x_mm": 0, "y_mm": 0},
@@ -4586,7 +4587,11 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
             )
             client.values[Command(4690, 15), b""] = U32.pack(4)
             empty = await map_action("get_map_features")
-            assert empty["creatable_types"] == ["work_area", "stay_out_zone"]
+            assert empty["creatable_types"] == [
+                "work_area",
+                "stay_out_zone",
+                "rewilding_zone",
+            ]
             assert empty["can_schedule_full_day"]
             new_area = {
                 "expected_checksum": empty["checksum"],
@@ -4715,6 +4720,60 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
             await map_action("delete_map_feature", **area_edit)
             assert not work_area
             assert (await map_action("get_map_features"))["features"] == []
+            if schedule_result == "default":
+                zones = await map_action("get_map_features")
+                rewilding = await map_action(
+                    "create_map_feature",
+                    expected_checksum=zones["checksum"],
+                    expected_installation_id=zones["installation_id"],
+                    feature_type="rewilding_zone",
+                    name="Wildflowers",
+                    points=points,
+                )
+                assert b'rewildingzone="true"' in uploads[-1]
+                assert not work_area
+                rewilding_edit = {
+                    "feature_id": rewilding["feature_id"],
+                    "expected_checksum": rewilding["checksum"],
+                    "expected_installation_id": zones["installation_id"],
+                }
+                points[0]["x_mm"] += 100
+                edited_zone = await map_action(
+                    "edit_map_geometry", **rewilding_edit, points=points
+                )
+                rewilding_edit["expected_checksum"] = edited_zone["checksum"]
+                disabled_zone = await map_action(
+                    "set_map_feature_settings", **rewilding_edit, enabled=False
+                )
+                rewilding_edit["expected_checksum"] = disabled_zone["checksum"]
+                assert (await map_action("get_map_features"))["features"] == [
+                    {
+                        "id": rewilding["feature_id"],
+                        "type": "rewilding_zone",
+                        "name": "Wildflowers",
+                        "enabled": False,
+                        "editable": True,
+                        "points": points,
+                        "editable_settings": ["name", "enabled"],
+                    }
+                ]
+                await map_action("delete_map_feature", **rewilding_edit)
+                monkeypatch.setattr(
+                    entry.runtime_data, "_supports_aim_rewilding", False
+                )
+                zones = await map_action("get_map_features")
+                assert "rewilding_zone" not in zones["creatable_types"]
+                with pytest.raises(
+                    HomeAssistantError, match="support creating rewilding zones"
+                ):
+                    await map_action(
+                        "create_map_feature",
+                        expected_checksum=zones["checksum"],
+                        expected_installation_id=zones["installation_id"],
+                        feature_type="rewilding_zone",
+                        name="Wildflowers",
+                        points=points,
+                    )
     finally:
         await hass.async_stop(force=True)
 

@@ -643,6 +643,7 @@ create_map_feature:
           options:
             - work_area
             - stay_out_zone
+            - rewilding_zone
             - transport_path
             - poi_path
     name:

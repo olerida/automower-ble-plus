@@ -1857,6 +1857,7 @@
       "options": {
         "work_area": "Área de trabajo",
         "stay_out_zone": "Zona de exclusión",
+        "rewilding_zone": "Zona de renaturalización",
         "transport_path": "Ruta de paso",
         "poi_path": "Ruta a un punto de interés"
       }
