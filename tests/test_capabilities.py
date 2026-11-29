@@ -2590,6 +2590,7 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
     connection.async_handle({"id": 2, "type": f"{DOMAIN}/maps_list"})
     assert messages[-1]["result"] == [
         {
+            "entry_id": entry.entry_id,
             "entity_id": entity.entity_id,
             "name": entry.title,
             "maps": ["generated", "zones"],
@@ -2609,7 +2610,12 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
     await hass.async_block_till_done()
     connection.async_handle({"id": 4, "type": f"{DOMAIN}/maps_list"})
     assert messages[-1]["result"] == [
-        {"entity_id": entity.entity_id, "name": entry.title, "maps": ["site"]}
+        {
+            "entry_id": entry.entry_id,
+            "entity_id": entity.entity_id,
+            "name": entry.title,
+            "maps": ["site"],
+        }
     ]
     assert frontend.async_panel_exists(hass, "automower-maps")
     await hass.async_stop(force=True)

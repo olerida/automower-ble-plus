@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.58.0
+
+- Choose **Resume later** while drawing a new area, zone or path in **Automower Maps**. Return within three days to continue from the saved points.
+- Home Assistant keeps the draft with your user account and installation. It checks the current map revision before resuming.
+
 ## v0.57.0
 
 - Create rewilding zones in **Automower Maps → AIM zones** on compatible mowers. The editor suggests an outline covering approximately 10% of the generated lawn.

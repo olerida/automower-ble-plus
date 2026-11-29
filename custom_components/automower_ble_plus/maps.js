@@ -1,6 +1,7 @@
 const DOMAIN = "automower_ble_plus";
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_SECONDS = 86400;
+const DRAFT_LIFETIME_MS = 3 * DAY_SECONDS * 1000;
 const LINE_TYPES = new Set(["transport_path", "poi_path", "charging_station"]);
 const COLORS = {
   work_area: "#287750",
@@ -22,6 +23,11 @@ const COPY = {
     noMowers: "No mower with a compatible map is available.", saved: "Saved on the mower.",
     unavailable: "The mower has no map of this type yet.", failed: "The mower did not confirm the request.",
     add: "Add feature", type: "Feature type", name: "Name", width: "Width (mm)",
+    resumeLater: "Resume later", resumeDraft: "Resume draft", discardDraft: "Discard draft",
+    draftSaved: "Draft saved for three days.", draftDiscarded: "Draft discarded.",
+    draftStale: "The map has changed since this draft was saved. Discard the draft to start again.",
+    draftExpired: "The saved draft has expired.", draftChanged: "The saved draft changed in another session.",
+    draftStorageError: "Home Assistant could not update the saved draft.",
     enabled: "Enabled", geometry: "Edit outline", settings: "Edit settings", remove: "Delete",
     fullDay: "Allow mowing all day, every day",
     scheduleSaved: "Area created and its all-day schedule saved.",
@@ -69,6 +75,11 @@ const COPY = {
     discovering: "Buscando cortacéspedes…", noMowers: "No hay cortacéspedes con mapas compatibles.",
     saved: "Guardado en el cortacésped.", unavailable: "El cortacésped todavía no tiene este mapa.",
     failed: "El cortacésped no ha confirmado la solicitud.", add: "Añadir elemento",
+    resumeLater: "Continuar más tarde", resumeDraft: "Retomar borrador", discardDraft: "Descartar borrador",
+    draftSaved: "Borrador guardado durante tres días.", draftDiscarded: "Borrador descartado.",
+    draftStale: "El mapa ha cambiado desde que guardaste el borrador. Descártalo para empezar de nuevo.",
+    draftExpired: "El borrador guardado ha caducado.", draftChanged: "El borrador guardado ha cambiado en otra sesión.",
+    draftStorageError: "Home Assistant no ha podido actualizar el borrador guardado.",
     type: "Tipo de elemento", name: "Nombre", width: "Anchura (mm)", enabled: "Activado",
     geometry: "Editar contorno", settings: "Editar ajustes", remove: "Eliminar",
     fullDay: "Permitir el corte a cualquier hora, todos los días",
@@ -138,6 +149,11 @@ function rewildingOutline(features) {
       y_mm: Math.round((minY + maxY) / 2 + radius * Math.sin(angle)),
     };
   });
+}
+
+function validMapPoint(point) {
+  return [point?.x_mm, point?.y_mm].every(value =>
+    Number.isInteger(value) && value >= -2147483648 && value <= 2147483647);
 }
 
 function clockSeconds(value) {
@@ -307,6 +323,13 @@ class AutomowerMaps extends HTMLElement {
               </div>
               <p id="selection-hint"></p>
               <button type="button" id="add" class="primary" data-text="add"></button>
+              <section id="saved-draft" hidden>
+                <p id="draft-stale" data-text="draftStale" hidden></p>
+                <div class="actions">
+                  <button type="button" id="resume-draft" data-text="resumeDraft"></button>
+                  <button type="button" id="discard-draft" data-text="discardDraft"></button>
+                </div>
+              </section>
               <button type="button" id="review-docking" data-text="reviewDocking"></button>
             </section>
             <section id="docking-preview" hidden>
@@ -335,6 +358,7 @@ class AutomowerMaps extends HTMLElement {
               </div>
               <div class="actions">
                 <button type="submit" id="save" class="primary" data-text="save"></button>
+                <button type="button" id="resume-later" data-text="resumeLater" hidden></button>
                 <button type="button" id="cancel" data-text="cancel"></button>
               </div>
             </form>
@@ -408,6 +432,9 @@ class AutomowerMaps extends HTMLElement {
       ui[mode].addEventListener("click", () => this._begin(mode));
     }
     ui.cancel.addEventListener("click", () => this._closeDraft());
+    ui["resume-later"].addEventListener("click", () => this._saveDraftForLater());
+    ui["resume-draft"].addEventListener("click", () => this._resumeDraft());
+    ui["discard-draft"].addEventListener("click", () => this._updateSavedDraft(null));
     ui["review-docking"].addEventListener("click", () => this._previewDocking());
     ui["cancel-docking"].addEventListener("click", () => this._cancelDockingPreview());
     ui["save-docking"].addEventListener("click", () => {
@@ -525,6 +552,8 @@ class AutomowerMaps extends HTMLElement {
     this.busy = false;
     this._closeDraft();
     this.dockingPreview = null;
+    this.savedDraft = null;
+    this.savedDraftKey = null;
     this.mower = null;
     this.ui.toolbar.hidden = true;
     this.ui.workspace.hidden = true;
@@ -586,6 +615,9 @@ class AutomowerMaps extends HTMLElement {
     this.selected = null;
     this.features = [];
     this.background = [];
+    this.backgroundChecksum = null;
+    this.savedDraft = null;
+    this.savedDraftKey = null;
     this.pose = null;
     this.ui.workspace.hidden = false;
     this._status(this.copy.loading);
@@ -603,6 +635,7 @@ class AutomowerMaps extends HTMLElement {
           const background = await this._action("get_map_features", { map_type: "generated" });
           if (!this.isConnected || sequence !== this.sequence) return;
           this.background = background.features || [];
+          this.backgroundChecksum = background.checksum ?? null;
         } catch {
           // The editable zone data is already available.
         }
@@ -613,6 +646,18 @@ class AutomowerMaps extends HTMLElement {
         if (Number.isInteger(position?.x_mm) && Number.isInteger(position?.y_mm)) this.pose = position;
       } catch {
         // Some firmware reports map geometry without a live local position.
+      }
+      if (!this.isConnected || sequence !== this.sequence) return;
+      if (map.can_create && map.checksum && this.mower.entry_id && map.creatable_types?.length) {
+        const key = `${DOMAIN}_map_draft_${this.mower.entry_id}_${kind}_${map.installation_id ?? "legacy"}`;
+        try {
+          const savedDraft = await this._readSavedDraft(key);
+          if (!this.isConnected || sequence !== this.sequence) return;
+          this.savedDraft = savedDraft;
+          this.savedDraftKey = key;
+        } catch {
+          // Maps are usable if the frontend user store is unavailable.
+        }
       }
       if (!this.isConnected || sequence !== this.sequence) return;
       this._fit();
@@ -675,8 +720,14 @@ class AutomowerMaps extends HTMLElement {
     }
     ui["selected-actions"].hidden = !this.selected;
     ui["selected-title"].textContent = this.selected?.name || this.copy[this.selected?.type] || "";
-    ui.add.hidden = !this.map?.can_create || !this.map?.creatable_types?.length;
+    ui.add.hidden = Boolean(this.savedDraft) || !this.map?.can_create || !this.map?.creatable_types?.length;
     ui.add.disabled = this.busy;
+    ui["saved-draft"].hidden = !this.savedDraft;
+    const canResume = this._canResumeDraft();
+    ui["draft-stale"].hidden = !this.savedDraft || canResume;
+    ui["resume-draft"].hidden = !canResume;
+    ui["resume-draft"].disabled = this.busy;
+    ui["discard-draft"].disabled = this.busy;
     ui.geometry.hidden = !this.selected?.editable;
     ui.settings.hidden = !this.selected?.editable_settings?.length;
     ui.schedule.hidden = this.selected?.type !== "work_area" || !this.selected.editable
@@ -696,21 +747,23 @@ class AutomowerMaps extends HTMLElement {
     ui["position-point"].hidden = !this.pose;
     ui["editor-note"].textContent = this.draft.type === "rewilding_zone" && this.draft.points.length >= 3
       ? this.copy.drawRewilding : this.copy.draw;
-    const validPoints = this.draft.points.every(point =>
-      [point.x_mm, point.y_mm].every(value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647));
+    const validPoints = this.draft.points.every(validMapPoint);
+    ui["resume-later"].hidden = this.draft.mode !== "add" || !this.savedDraftKey;
+    ui["resume-later"].disabled = this.busy || !validPoints || !this.draft.points.length;
     ui.save.disabled = this.busy
       || (!ui["name-field"].hidden && !ui.name.value.trim())
       || (!ui["width-field"].hidden && (!ui.width.value || !ui.width.validity.valid))
       || (editingGeometry && (!validPoints || this.draft.points.length < (LINE_TYPES.has(this.draft.type) ? 2 : 3)));
   }
 
-  _begin(mode) {
+  _begin(mode, saved = null) {
     if (this.busy || !this.map?.checksum) return;
     if (mode === "add" ? !this.map.can_create : !this.selected?.editable) return;
     const options = this.map.creatable_types || [];
     this.draft = {
-      mode, type: mode === "add" ? options[0] : this.selected.type,
-      points: mode === "add" ? [] : this.selected.points.map(point => ({ ...point })),
+      mode, type: mode === "add" ? saved?.type ?? options[0] : this.selected.type,
+      points: mode === "add" ? saved?.points.map(point => ({ ...point })) ?? []
+        : this.selected.points.map(point => ({ ...point })),
     };
     if (mode === "geometry" && !LINE_TYPES.has(this.draft.type)) {
       const first = this.draft.points[0];
@@ -723,13 +776,13 @@ class AutomowerMaps extends HTMLElement {
     ui["editor-title"].textContent = this.copy[mode];
     ui.type.replaceChildren(...options.map(type => labeledOption(type, this.copy[type])));
     ui.type.value = this.draft.type;
-    ui.name.value = mode === "add" ? "" : this.selected.name;
+    ui.name.value = mode === "add" ? saved?.name ?? "" : this.selected.name;
     const limits = this.selected?.width_limits_mm || this.map.path_width_limits_mm || { min: 3000, max: 5000 };
     ui.width.min = limits.min;
     ui.width.max = limits.max;
-    ui.width.value = mode === "add" ? limits.min : this.selected.width_mm ?? limits.min;
+    ui.width.value = mode === "add" ? saved?.width ?? limits.min : this.selected.width_mm ?? limits.min;
     ui.enabled.checked = mode === "add" || this.selected.enabled;
-    ui["full-day"].checked = false;
+    ui["full-day"].checked = saved?.fullDay === true;
     this._status("");
     this._toggleEditorFields();
     this._renderPoints();
@@ -759,6 +812,83 @@ class AutomowerMaps extends HTMLElement {
     this.canvas.dataset.drawing = "false";
     this._renderActions();
     this._draw();
+  }
+
+  async _readSavedDraft(key) {
+    const { value } = await this._hass.callWS({ type: "frontend/get_user_data", key });
+    if (typeof value?.id !== "string" || !(value.expiresAt > Date.now())
+      || !Array.isArray(value.points) || !value.points.length || !value.points.every(validMapPoint)) return null;
+    return value;
+  }
+
+  _setSavedDraft(key, value) {
+    return this._hass.callWS({ type: "frontend/set_user_data", key, value });
+  }
+
+  _canResumeDraft() {
+    const saved = this.savedDraft;
+    return Boolean(saved && saved.checksum === this.map?.checksum
+      && saved.backgroundChecksum === this.backgroundChecksum
+      && this.map.creatable_types?.includes(saved.type));
+  }
+
+  _resumeDraft() {
+    if (this.busy || !this._canResumeDraft()) return;
+    if (this.savedDraft.expiresAt <= Date.now()) {
+      this.savedDraft = null;
+      this._renderActions();
+      this._status(this.copy.draftExpired);
+      return;
+    }
+    this._begin("add", this.savedDraft);
+  }
+
+  _saveDraftForLater() {
+    if (this.ui["resume-later"].hidden || this.ui["resume-later"].disabled) return;
+    const now = Date.now();
+    this._updateSavedDraft({
+      id: `${now}-${Math.random()}`,
+      expiresAt: now + DRAFT_LIFETIME_MS,
+      checksum: this.map.checksum,
+      backgroundChecksum: this.backgroundChecksum,
+      type: this.draft.type,
+      points: this.draft.points,
+      name: this.ui.name.value,
+      width: this.ui.width.value,
+      fullDay: this.ui["full-day"].checked,
+    });
+  }
+
+  async _updateSavedDraft(value) {
+    if (this.busy || !this.savedDraftKey) return;
+    const key = this.savedDraftKey;
+    const sequence = this.sequence;
+    const expectedId = this.savedDraft?.id;
+    this.busy = true;
+    this._renderActions();
+    try {
+      const current = await this._readSavedDraft(key);
+      if (!this.isConnected || sequence !== this.sequence) return;
+      if (current?.id !== expectedId) {
+        this.savedDraft = current;
+        this._status(this.copy.draftChanged, true);
+        return;
+      }
+      await this._setSavedDraft(key, value);
+      if (!this.isConnected || sequence !== this.sequence) return;
+      this.savedDraft = value;
+      if (value) this._closeDraft();
+      this._status(value ? this.copy.draftSaved : this.copy.draftDiscarded);
+    } catch (error) {
+      if (this.isConnected && sequence === this.sequence) {
+        this._status(error.message || this.copy.draftStorageError, true);
+      }
+    } finally {
+      if (this.isConnected && sequence === this.sequence) {
+        this.busy = false;
+        this._renderActions();
+      }
+    }
   }
 
   _addPoint(point) {
@@ -851,6 +981,17 @@ class AutomowerMaps extends HTMLElement {
     this._renderActions();
     try {
       const result = await this._action(service, { ...fields, ...this._mapRevision() });
+      if (!this.isConnected || sequence !== this.sequence) return;
+      if (service === "create_map_feature" && this.savedDraft) {
+        try {
+          const key = this.savedDraftKey;
+          const saved = await this._readSavedDraft(key);
+          if (!this.isConnected || sequence !== this.sequence) return;
+          if (saved?.id === this.savedDraft.id) await this._setSavedDraft(key, null);
+        } catch {
+          // The new map revision prevents resuming a draft that could not be cleared.
+        }
+      }
       if (!this.isConnected || sequence !== this.sequence) return;
       this.busy = false;
       const scheduleUnconfirmed = result.schedule_confirmed === false;

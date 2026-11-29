@@ -140,6 +140,7 @@ def _async_list_maps(hass, connection, msg):
         ):
             mowers.append(
                 {
+                    "entry_id": coordinator.config_entry.entry_id,
                     "entity_id": entity_id,
                     "name": coordinator.config_entry.title,
                     "maps": maps,
