@@ -54,6 +54,7 @@ const COPY = {
     deleteTitle: "Delete this feature?", deleteArea: "Linked mowing missions will also be removed.",
     reviewDocking: "Review docking point", dockingPreview: "New docking point",
     dockingReview: "Paths to update: {count}. Check that the new segments are clear before saving.",
+    dockingReviewStation: "Check the station and docking point before saving the installation map.",
     dockingUnchanged: "The map already uses the new docking point.",
     work_area: "Work area", stay_out_zone: "Stay-out zone", rewilding_zone: "Rewilding zone",
     island: "Island", transport_area: "Transport area", transport_path: "Transport path",
@@ -102,6 +103,7 @@ const COPY = {
     deleteArea: "También se eliminarán las misiones de corte vinculadas.",
     reviewDocking: "Revisar punto de acoplamiento", dockingPreview: "Nuevo punto de acoplamiento",
     dockingReview: "Rutas que se actualizarán: {count}. Comprueba que los nuevos tramos estén despejados antes de guardar.",
+    dockingReviewStation: "Revisa la base y el punto de acoplamiento antes de guardar el mapa de la instalación.",
     dockingUnchanged: "El mapa ya usa el nuevo punto de acoplamiento.",
     work_area: "Área de trabajo", stay_out_zone: "Zona de exclusión",
     rewilding_zone: "Zona de renaturalización", island: "Isla", transport_area: "Área de paso",
@@ -633,7 +635,9 @@ class AutomowerMaps extends HTMLElement {
     ui["review-docking"].disabled = this.busy;
     ui["docking-preview"].hidden = !this.dockingPreview;
     if (this.dockingPreview) {
-      ui["docking-review"].textContent = this.copy.dockingReview.replace("{count}", this.dockingPreview.paths);
+      ui["docking-review"].textContent = this.dockingPreview.paths
+        ? this.copy.dockingReview.replace("{count}", this.dockingPreview.paths)
+        : this.copy.dockingReviewStation;
       ui["save-docking"].disabled = this.busy;
       ui["cancel-docking"].disabled = this.busy;
     }

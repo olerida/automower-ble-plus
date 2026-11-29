@@ -2384,8 +2384,9 @@ async def test_appdrive_panel_permissions_and_websocket_disconnect(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("has_map", [True, False])
 async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, has_map
 ):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
@@ -2403,13 +2404,15 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
     site = Command(5900, 12)
     docking_entry = Command(4692, 20)
     pattern_result = Command(4692, 24)
-    original = (
+    map_available = Command(5578, 40)
+    mapped_installation = (
         b'<svg><polyline id="passage" stroke="blue" stroke-width="3000" '
         b'points="0,0 600,1200 3000,4000"/>'
         b'<polyline id="station" stroke="yellow" points="-500,0 0,0"/></svg>'
     )
+    original = mapped_installation if has_map else b""
     checksum = md5(original, usedforsecurity=False).digest()
-    active_map = gzip.compress(original)
+    active_map = gzip.compress(original) if has_map else None
     pending_map = None
     writes = []
     client.values.update(
@@ -2417,7 +2420,7 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
             (site, b""): U32.pack(3),
             (Command(5900, 17), b""): b"\x01",
             (Command(5578, 0), b""): b"\x01",
-            (Command(5578, 40), b""): b"\x01",
+            (map_available, b""): bytes([has_map]),
             (Command(5786, 13), b""): U32.pack(1024),
             (Command(6170, 1), b""): b"\x01",
             (Command(6170, 2), b""): b"\x01",
@@ -2435,6 +2438,8 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
             return checksum
         if operation == raw_map:
             assert unpack_from("<HH", payload) == (5578, 100)
+            if active_map is None:
+                raise CommandRejected(operation, ResponseResult.NOT_AVAILABLE)
             length = len(active_map)
             return pack("<IIBI", crc32(active_map), length, 1, length) + active_map
         if operation == upload:
@@ -2450,6 +2455,7 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
                 == md5(gzip.decompress(pending_map), usedforsecurity=False).digest()
             )
             checksum, active_map = payload, pending_map
+            client.values[map_available, b""] = b"\x01"
             writes.append(operation)
             return b""
         return await send(operation, payload)
@@ -2461,11 +2467,20 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
         entity = lawn_mower.AutomowerEntity(coordinator, "mower")
         current = await entity.async_get_map_features("site")
         assert current["can_reconnect_docking_paths"]
+        assert current["available"] is has_map
         assert current["installation_id"] == 3
         original_checksum = current["checksum"]
         plan = await entity.async_get_docking_reconnection(original_checksum, 3)
-        assert plan["changed"] and plan["updated_paths"] == 1
-        assert plan["features"][0]["points"][0] == {"x_mm": -3500, "y_mm": -200}
+        assert plan["changed"] and plan["updated_paths"] == int(has_map)
+        station = next(
+            feature
+            for feature in plan["features"]
+            if feature["type"] == "charging_station"
+        )
+        assert station["points"] == [
+            {"x_mm": -3900, "y_mm": -500},
+            {"x_mm": -3500, "y_mm": -200},
+        ]
         assert not writes
 
         async def apply():
@@ -2484,14 +2499,26 @@ async def test_epos_docking_reconnection_validates_and_saves_reviewed_map(
         client.values[pattern_result, b""] = U32.pack(2)
         with pytest.raises(HomeAssistantError, match="Complete the EPOS docking"):
             await apply()
-        assert not writes
         client.values[pattern_result, b""] = U32.pack(1)
+        if not has_map:
+            # A different map can appear before the mower publishes its new checksum.
+            active_map = gzip.compress(mapped_installation)
+            with pytest.raises(HomeAssistantError, match="map geometry changed"):
+                await apply()
+            active_map = None
+        assert not writes
         applied = await apply()
         assert applied["checksum"] != original_checksum
         assert writes == [upload, set_checksum]
-        assert gzip.decompress(active_map) == original.replace(
-            b'points="0,0 ', b'points="-3500,-200 '
-        ).replace(b'points="-500,0 0,0"', b'points="-3900,-500 -3500,-200"')
+        if has_map:
+            assert gzip.decompress(active_map) == original.replace(
+                b'points="0,0 ', b'points="-3500,-200 '
+            ).replace(b'points="-500,0 0,0"', b'points="-3900,-500 -3500,-200"')
+        else:
+            saved = await entity.async_get_map_features("site")
+            assert len(saved["features"]) == 1
+            assert saved["features"][0]["type"] == "charging_station"
+            assert saved["features"][0]["points"] == station["points"]
         unchanged = await entity.async_get_docking_reconnection(applied["checksum"], 3)
         assert not unchanged["changed"]
         with pytest.raises(HomeAssistantError, match="active map changed"):
@@ -2572,6 +2599,19 @@ async def test_maps_panel_tracks_map_capabilities_and_permissions(tmp_path):
     connection.async_handle({"id": 3, "type": f"{DOMAIN}/maps_list"})
     assert messages[-1]["result"] == []
     assert not frontend.async_panel_exists(hass, "automower-maps")
+
+    coordinator.firmware_profile = get_firmware_profile(
+        (32, 1), "40.14_Main-App-P22_102.14"
+    )
+    coordinator.async_set_updated_data(
+        {"epos_enabled": 1, "epos_installation_state": 0, "epos_installation_result": 1}
+    )
+    await hass.async_block_till_done()
+    connection.async_handle({"id": 4, "type": f"{DOMAIN}/maps_list"})
+    assert messages[-1]["result"] == [
+        {"entity_id": entity.entity_id, "name": entry.title, "maps": ["site"]}
+    ]
+    assert frontend.async_panel_exists(hass, "automower-maps")
     await hass.async_stop(force=True)
 
 

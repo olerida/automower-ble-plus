@@ -2918,10 +2918,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 can_reconnect_docking_paths = False
                 if (
                     kind is MapKind.SITE
-                    and result["available"]
-                    and checksum is not None
+                    and can_create
                     and self.firmware_profile
-                    and self.firmware_profile.docking_pattern
+                    and self.firmware_profile.docking_map_writable
                 ):
                     with suppress(
                         CommandRejected, MowerConnectionError, StructError, ValueError
@@ -2988,26 +2987,31 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         if (
             kind is not MapKind.SITE
             or not self.firmware_profile
-            or not self.firmware_profile.docking_pattern
+            or not self.firmware_profile.docking_map_writable
         ):
             raise HomeAssistantError(
                 "This mower map does not support reconnecting docking paths"
             )
         async with self._async_map_revision(
-            expected_checksum, expected_installation_id
+            expected_checksum,
+            expected_installation_id,
+            allow_unavailable=True,
+            read_unavailable_site_map=True,
         ) as svg:
             if self.appdrive_active or self.docking_installation_active:
                 raise ValueError("Finish the current manoeuvre before changing the map")
             if not await async_docking_point_ready(self.client):
                 raise ValueError("Complete the EPOS docking-point setup first")
             tower, entry = await async_read_docking_positions(self.client)
-            revision = sha256(repr((tower, entry)).encode()).hexdigest()
+            draft = sha256(svg.encode())
+            draft.update(repr((tower, entry)).encode())
+            revision = draft.hexdigest()
             if (
                 expected_docking_revision is not None
                 and revision != expected_docking_revision
             ):
                 raise ValueError(
-                    "The docking point changed. Preview the new point again"
+                    "The docking point changed or the map geometry changed. Preview it again"
                 )
             updated, paths = await self.hass.async_add_executor_job(
                 reconnect_docking_paths, svg, tower, entry
@@ -4363,6 +4367,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         *,
         kind: MapKind = MapKind.SITE,
         allow_unavailable: bool = False,
+        read_unavailable_site_map: bool = False,
     ) -> AsyncIterator[str]:
         async with self._operation_lock:
             try:
@@ -4378,6 +4383,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     kind,
                     check_revision=True,
                     allow_empty_zones=kind is MapKind.ZONES and allow_unavailable,
+                    read_unavailable_site_map=read_unavailable_site_map,
                 )
                 if "checksum" not in current or (
                     not allow_unavailable and not current["available"]

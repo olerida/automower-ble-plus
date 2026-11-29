@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.56.0
+
+- After the first EPOS docking-point setup, open **Automower Maps → Review docking point** to preview and save the charging station as the first feature in the installation.
+- Older EPOS firmware can expose its installation map through the Bluetooth map checksum when its dedicated availability command is missing. Saving a docking point checks that the geometry still matches the preview.
+
 ## v0.55.0
 
 - Home Assistant reads the live docking-point setup result when a compatible EPOS mower reports success, failure, or a supported cancellation over Bluetooth.

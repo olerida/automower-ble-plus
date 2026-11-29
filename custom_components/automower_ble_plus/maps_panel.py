@@ -25,7 +25,15 @@ def _supported_maps(coordinator: MowerCoordinator) -> list[str]:
     if (
         MapKind.SITE not in maps
         and data.get("epos_enabled") == 1
-        and "site_map_installation_type" in data
+        and (
+            "site_map_installation_type" in data
+            or (
+                profile is not None
+                and profile.docking_map_writable
+                and data.get("epos_installation_state") == 0
+                and data.get("epos_installation_result") == 1
+            )
+        )
     ):
         maps.insert(0, MapKind.SITE.value)
     if (

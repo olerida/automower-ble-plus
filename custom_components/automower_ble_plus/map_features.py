@@ -201,7 +201,7 @@ def update_map_geometry(
 
 def reconnect_docking_paths(svg: str, tower: Point, entry: Point) -> tuple[str, int]:
     """Move the station and the start of each transport or point-of-interest path."""
-    raw, root = parse_map_svg(svg)
+    raw, root = parse_map_svg(svg, allow_empty=True)
     station_points = [{"x_mm": x, "y_mm": y} for x, y in (tower, entry)]
     station_coordinates = _encode_points(station_points, polygon=False)
     station_id = None

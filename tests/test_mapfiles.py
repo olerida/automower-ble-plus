@@ -234,6 +234,7 @@ async def test_legacy_aim_status_omits_empty_map_and_keeps_the_other_map():
     client.command.side_effect = [
         b"\x01",
         CommandRejected(Command(5578, 40), ResponseResult.INVALID_ID),
+        CommandRejected(Command(5786, 15), ResponseResult.NOT_AVAILABLE),
         CommandRejected(Command(5578, 43), ResponseResult.INVALID_ID),
         pack("<I", 42),
         CommandRejected(Command(5578, 38), ResponseResult.INVALID_ID),
@@ -245,10 +246,53 @@ async def test_legacy_aim_status_omits_empty_map_and_keeps_the_other_map():
         MapKind.GENERATED: "0000002a"
     }
     calls = client.command.await_args_list
-    assert calls[3].args[0] == Command(5786, 15)
-    assert unpack_from("<HH", calls[3].args[1]) == (5578, 101)
-    assert calls[6].args[0] == Command(5786, 7)
-    assert unpack_from("<HH", calls[6].args[1]) == (5578, 103)
+    assert calls[4].args[0] == Command(5786, 15)
+    assert unpack_from("<HH", calls[4].args[1]) == (5578, 101)
+    assert calls[7].args[0] == Command(5786, 7)
+    assert unpack_from("<HH", calls[7].args[1]) == (5578, 103)
+
+
+@pytest.mark.asyncio
+async def test_epos_site_map_with_legacy_availability_preserves_user_checksum():
+    client = AsyncMock()
+    digest = md5(SVG.encode(), usedforsecurity=False).digest()
+    blob = gzip.compress(SVG.encode())
+    checksum = crc32(blob)
+
+    async def send(command, payload=b""):
+        match (command.family, command.operation):
+            case (5578, 0):
+                return b"\x01"
+            case (5578, 23):
+                return digest
+            case (5786, 15):
+                assert unpack_from("<HH", payload) == (5578, 100)
+                return pack("<I", checksum)
+            case (5786, 7):
+                assert unpack_from("<HH", payload) == (5578, 100)
+                return pack("<IIBI", checksum, len(blob), 1, len(blob)) + blob
+            case _:
+                raise CommandRejected(command, ResponseResult.INVALID_ID)
+
+    client.command.side_effect = send
+    assert await async_read_map_status(client) == {MapKind.SITE: digest.hex()}
+    result = await async_read_map_kind(client, MapKind.SITE, check_revision=True)
+    assert result["available"]
+    assert result["svg"] == SVG
+    assert result["checksum"] == digest.hex()
+
+
+@pytest.mark.asyncio
+async def test_unavailable_site_with_a_previous_checksum_requires_its_geometry():
+    client = AsyncMock()
+    client.command.side_effect = [
+        b"\x01",
+        b"\x00",
+        md5(SVG.encode(), usedforsecurity=False).digest(),
+        CommandRejected(Command(5786, 7), ResponseResult.NOT_AVAILABLE),
+    ]
+    with pytest.raises(ValueError, match="did not return its geometry"):
+        await async_read_map_kind(client, MapKind.SITE, read_unavailable_site_map=True)
 
 
 @pytest.mark.asyncio

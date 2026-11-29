@@ -43,6 +43,9 @@ _MAX_MAP_SIZE = 16 * 1024 * 1024
 _MAX_FRAME_CHUNK = 0xFF00
 SVG_NAMESPACE = "{http://www.w3.org/2000/svg}"
 _EMPTY_ZONE_MAP = "<svg/>"
+_EMPTY_SITE_REVISIONS = frozenset(
+    {"0" * 32, md5(b"", usedforsecurity=False).hexdigest()}
+)
 _POINT = re.compile(r"-?[0-9]{1,19},-?[0-9]{1,19}\Z")
 _SHAPE_ATTRIBUTES = {
     "id",
@@ -207,11 +210,7 @@ async def _async_map_availability(
 ) -> tuple[bool, int | None]:
     attribute, command = _MAPS[kind]
     available = await _async_available(client, command)
-    if (
-        available is None
-        and legacy_aim_maps
-        and kind in (MapKind.GENERATED, MapKind.ZONES)
-    ):
+    if available is None and (kind is MapKind.SITE or legacy_aim_maps):
         checksum = await _async_raw_checksum(client, attribute)
         return checksum is not None, checksum
     return bool(available), None
@@ -250,14 +249,12 @@ async def async_read_map_status(
         )
         if not available:
             continue
-        if checksum is not None:
-            # CRC32 is zero for an empty attribute and can also be zero for a map.
-            if checksum != 0 or await _async_read_legacy_map(
-                client, attribute, checksum
-            ):
-                maps[kind] = f"{checksum:08x}"
+        # CRC32 is zero for an empty attribute and can also be zero for a map.
+        if checksum == 0 and not await _async_read_legacy_map(
+            client, attribute, checksum
+        ):
             continue
-        maps[kind] = ""
+        maps[kind] = f"{checksum:08x}" if checksum is not None else ""
         if kind is MapKind.SITE:
             try:
                 maps[kind] = (await _async_checksum(client)).hex()
@@ -274,6 +271,7 @@ async def async_read_map_kind(
     check_revision: bool = False,
     allow_empty_zones: bool = False,
     legacy_aim_maps: bool = False,
+    read_unavailable_site_map: bool = False,
 ) -> dict:
     """Read a specific map over the mower's native BLE attributes."""
     if not await _async_available(client, _MAPS_AVAILABLE):
@@ -293,16 +291,32 @@ async def async_read_map_kind(
         except CommandRejected as err:
             if not check_revision or not err.unsupported:
                 raise
-    if available:
-        raw = (
-            await _async_read_raw_map(client, attribute)
-            if raw_checksum is None
-            else await _async_read_legacy_map(client, attribute, raw_checksum)
-        )
-        if raw is None:
+    inspect_site = (
+        kind is MapKind.SITE and read_unavailable_site_map and "checksum" in result
+    )
+    if available or inspect_site:
+        try:
+            raw = (
+                await _async_read_raw_map(client, attribute)
+                if raw_checksum is None
+                else await _async_read_legacy_map(client, attribute, raw_checksum)
+            )
+        except CommandRejected as err:
+            if available or err.result != ResponseResult.NOT_AVAILABLE:
+                raise
+            if result["checksum"] not in _EMPTY_SITE_REVISIONS:
+                raise ValueError(
+                    "The mower has a map revision but did not return its geometry"
+                ) from err
+            raw = None
+        if not raw:
             result["available"] = False
         else:
-            result["svg"] = await asyncio.to_thread(_decode_svg, raw)
+            svg = await asyncio.to_thread(_decode_svg, raw)
+            if svg.strip():
+                result["svg"] = svg
+            else:
+                result["available"] = False
         if (
             check_revision
             and "checksum" in result

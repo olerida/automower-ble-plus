@@ -573,6 +573,24 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         )
     )
     checksum_opcode, checksum_method = raw_operations.get("GetRawChecksum", (None, {}))
+    docking_map_writable = int(
+        docking_pattern
+        and map_operations.get("GetAvailable") == "0"
+        and map_operations.get("GetUserValidatedChecksum") == "23"
+        and map_operations.get("SetUserValidatedChecksum") == "24"
+        and station_operations.get("GetTowerPosition") == "19"
+        and station_operations.get("GetDockingEntryPosition") == "20"
+        and all(
+            raw_operations.get(name, (None,))[0] == operation
+            for name, operation in (
+                ("GetRaw", "7"),
+                ("GetNext", "8"),
+                ("SetRaw", "11"),
+                ("SetNext", "12"),
+                ("GetMaxPayloadSize", "13"),
+            )
+        )
+    )
     raw_maps = {
         (attribute["name"], protocol.get("attributeId"))
         for attribute in profile.get("attributes", ())
@@ -637,10 +655,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         pair_by_serial,
         station_link_status,
         docking_status_events,
+        docking_map_writable,
     )
     return (
         result
-        if any(result[:-26])
+        if any(result[:-27])
         or boundary_corridor_read >= 0
         or passage_cutting_read
         or wire_test_states
@@ -665,6 +684,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         or pair_by_serial
         or station_link_status
         or docking_status_events
+        or docking_map_writable
         else None
     )
 

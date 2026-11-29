@@ -59,6 +59,7 @@ class FirmwareProfile:
     station_pairing_by_serial: int = 0
     station_link_status: int = 0
     docking_status_events: int = 0
+    docking_map_writable: int = 0
 
 
 @cache
@@ -116,6 +117,10 @@ def get_firmware_profile(
         station_pairing_by_serial=0,
         station_link_status=0,
         docking_status_events=0,
+        docking_map_writable=int(
+            result.docking_map_writable
+            and all(profile and profile.docking_map_writable for profile in releases)
+        ),
         installation_create_empty=0,
         vision_obstacle_profile=0,
         wire_test_states="",
