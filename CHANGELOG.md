@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.65.0
+
+- Open **Configure → Charging station search** to edit the station signal range, boundary wire and guide wire delays together on compatible wired mowers, including the Automower 420.
+- Home Assistant shows the available search methods, checks the active installation and reads back the saved settings.
+
 ## v0.64.0
 
 - Start an EPOS work area without a transport path from **Automower Maps → Mowing settings**. Home Assistant asks you to place the mower in the area before you confirm.

@@ -1,6 +1,7 @@
 """Discover charging stations, pair them, and read wire signals over BLE."""
 
 from contextlib import suppress
+from dataclasses import dataclass
 from struct import Struct
 from time import monotonic
 
@@ -38,6 +39,25 @@ _HUSQVARNA_MANUFACTURER = 0x0426
 _CHARGING_STATION_TYPE = b"\x0c"
 _SCAN_SECONDS = 10
 _MAX_ADVERTISEMENT_AGE = 15
+
+
+@dataclass(frozen=True, slots=True)
+class StationSearchSnapshot:
+    """The editable wired search settings for an identified installation."""
+
+    installation_id: int | None
+    values: dict[str, int]
+
+
+class StationSearchError(ValueError):
+    """A settings save outcome and the most recent verified snapshot."""
+
+    def __init__(
+        self, reason: str, observed: StationSearchSnapshot | None = None
+    ) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.observed = observed
 
 
 def charging_station_advertised_serial(

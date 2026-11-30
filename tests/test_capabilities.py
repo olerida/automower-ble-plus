@@ -308,6 +308,140 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["saved", "stale", "lost_reply", "changed_site"])
+async def test_wired_station_search_editor(tmp_path, monkeypatch, outcome):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    entry = _entry()
+    client = FakeAutomower420()
+    search = 4708
+    site = (Command(5900, 12), b"")
+    delay = Command(search, 3)
+    enabled = Command(search, 1)
+    signal = (Command(search, 5), b"")
+    client.values.update(
+        {
+            (Command(5900, 17), b""): b"\x01",
+            site: U32.pack(7),
+            (Command(4706, 14), b""): b"\x02",
+            (Command(search, 0), b"\x00"): b"\x01",
+            (Command(search, 0), b"\x01"): b"\x01",
+            (Command(search, 0), b"\x02"): b"\x00",
+            (Command(search, 0), b"\x03"): b"\x00",
+            (Command(search, 0), b"\x04"): U8.pack(outcome != "stale"),
+            (enabled, b"\x00"): b"\x01",
+            (enabled, b"\x01"): b"\x00",
+            (enabled, b"\x02"): b"\x01",
+            (enabled, b"\x04"): b"\x01",
+            (delay, b"\x00"): U32.pack(660),
+            (delay, b"\x01"): U32.pack(240),
+            (delay, b"\x02"): U32.pack(600),
+            signal: b"\x01",
+        }
+    )
+    writes = []
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if operation.family == search and operation.operation in (2, 4, 6):
+            writes.append((operation.operation, payload))
+            args = b"" if operation.operation == 6 else payload[:1]
+            value = payload[len(args) :]
+            client.values[Command(search, operation.operation - 1), args] = value
+            if outcome == "lost_reply" and len(writes) == 3:
+                raise MowerConnectionError(
+                    "The mower saved the value but lost the reply"
+                )
+            if outcome == "changed_site" and len(writes) == 1:
+                client.values[site] = U32.pack(8)
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            coordinator = entry.runtime_data
+            await coordinator.async_refresh_optional()
+            options = hass.config_entries.options
+            menu = await options.async_init(entry.entry_id)
+            assert "station_search" in menu["menu_options"]
+            flow_id = menu["flow_id"]
+            form = await options.async_configure(
+                flow_id, {"next_step_id": "station_search"}
+            )
+            fields = {
+                field.schema: control.config
+                for field, control in form["data_schema"].schema.items()
+            }
+            values = {
+                "station_search_boundary": False,
+                "station_search_guide_1": True,
+                "station_search_guide_1_delay": 7,
+            }
+            if outcome != "stale":
+                values["station_search_range"] = "maximum"
+            assert fields.keys() == values.keys() | {"station_search_boundary_delay"}
+            assert (
+                fields["station_search_guide_1_delay"]["unit_of_measurement"] == "min"
+            )
+            assert fields["station_search_guide_1_delay"]["max"] == 30
+            invalid = await options.async_configure(
+                flow_id, {**values, "station_search_guide_1_delay": 7.5}
+            )
+            assert invalid["errors"] == {"base": "station_search_invalid"}
+            assert not writes
+            if outcome == "stale":
+                client.values[delay, b"\x00"] = U32.pack(720)
+            result = await options.async_configure(flow_id, values)
+            if outcome == "stale":
+                assert result["errors"] == {"base": "station_search_changed"}
+                assert not writes
+                assert "station_search_range" not in coordinator.data
+            elif outcome == "lost_reply":
+                assert result["errors"] == {"base": "station_search_failed"}
+                assert client.values[signal] == b"\x01"
+                assert client.values[enabled, b"\x00"] == b"\x01"
+                assert client.values[enabled, b"\x01"] == b"\x00"
+                assert client.values[delay, b"\x01"] == U32.pack(240)
+            elif outcome == "changed_site":
+                assert result["reason"] == "station_search_unconfirmed"
+                assert writes == [(6, b"\x02")]
+            else:
+                assert result["reason"] == "station_search_saved"
+                assert writes == [
+                    (6, b"\x02"),
+                    (2, b"\x00\x00"),
+                    (2, b"\x01\x01"),
+                    (4, b"\x01" + U32.pack(420)),
+                ]
+                assert coordinator.data["station_search_guide_1_delay"] == 420
+            if outcome != "stale":
+                assert client.values[delay, b"\x00"] == U32.pack(660)
+            coordinator.async_set_updated_data({**coordinator.data, "epos_enabled": 1})
+            assert not coordinator.can_edit_station_search
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "outcome",
     [

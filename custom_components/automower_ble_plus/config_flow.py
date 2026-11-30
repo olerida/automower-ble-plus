@@ -32,7 +32,12 @@ from .lawn_coverage import (
     LawnCoverageSnapshot,
     active_proportion,
 )
-from .station import async_scan_charging_stations, charging_station_advertised_serial
+from .station import (
+    StationSearchError,
+    StationSearchSnapshot,
+    async_scan_charging_stations,
+    charging_station_advertised_serial,
+)
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 from .wifi import WifiNetwork, encode_wifi_password
 
@@ -209,6 +214,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         self._nearby_station_serials: tuple[int, ...] = ()
         self._lawn_coverage_snapshot: LawnCoverageSnapshot | None = None
         self._exit_angles_snapshot: ExitAnglesSnapshot | None = None
+        self._station_search_snapshot: StationSearchSnapshot | None = None
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         """Offer maintenance for the capabilities this mower reports."""
@@ -222,6 +228,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                 ("wifi", coordinator.can_configure_wifi),
                 ("lawn_coverage", coordinator.can_edit_lawn_coverage),
                 ("exit_angles", coordinator.can_edit_exit_angles),
+                ("station_search", coordinator.can_edit_station_search),
                 ("station_pairing", coordinator.can_pair_station_by_serial),
                 ("reset", coordinator.can_reset_user_settings),
                 ("change_pin", coordinator.can_change_pin),
@@ -243,6 +250,87 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             return self.async_show_menu(step_id="init", menu_options=options)
         step = options[0] if options else "reset"
         return await getattr(self, f"async_step_{step}")()
+
+    async def async_step_station_search(self, user_input=None) -> ConfigFlowResult:
+        """Configure how the mower searches for its charging station."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="station_search_unavailable")
+        coordinator = entry.runtime_data
+        snapshot = self._station_search_snapshot
+        if snapshot is None:
+            try:
+                self._station_search_snapshot = (
+                    snapshot
+                ) = await coordinator.async_read_station_search()
+            except StationSearchError as err:
+                return self.async_abort(reason=err.reason)
+        settings = coordinator.station_search_settings
+        errors = {}
+        if user_input is not None:
+            values = dict(snapshot.values)
+            for key, value in user_input.items():
+                if key == "station_search_range":
+                    values[key] = settings[key].options.index(value)
+                elif key.endswith("_delay"):
+                    if value != values[key] / 60:
+                        if not float(value).is_integer():
+                            errors["base"] = "station_search_invalid"
+                            break
+                        values[key] = int(value) * 60
+                else:
+                    values[key] = int(value)
+            if not errors:
+                try:
+                    await coordinator.async_replace_station_search(snapshot, values)
+                except StationSearchError as err:
+                    if err.observed is None:
+                        return self.async_abort(reason=err.reason)
+                    self._station_search_snapshot = snapshot = err.observed
+                    errors["base"] = err.reason
+                else:
+                    return self.async_abort(reason="station_search_saved")
+
+        if not snapshot.values:
+            return self.async_abort(reason="station_search_unavailable")
+        fields = {}
+        for key, value in snapshot.values.items():
+            setting = settings[key]
+            if setting.options:
+                fields[vol.Required(key, default=setting.options[value])] = (
+                    selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=list(setting.options),
+                            translation_key="station_search_range",
+                        )
+                    )
+                )
+            elif key.endswith("_delay"):
+                route = key.removesuffix("_delay")
+                fields[
+                    Required(
+                        key,
+                        default=value / 60,
+                        visible={"field": route, "value": True}
+                        if route in snapshot.values
+                        else None,
+                    )
+                ] = selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=setting.minimum / 60,
+                        max=setting.maximum / 60,
+                        step=setting.step / 60,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="min",
+                    )
+                )
+            else:
+                fields[vol.Required(key, default=bool(value))] = (
+                    selector.BooleanSelector()
+                )
+        return self.async_show_form(
+            step_id="station_search", data_schema=vol.Schema(fields), errors=errors
+        )
 
     async def async_step_exit_angles(self, user_input=None) -> ConfigFlowResult:
         """Edit both departure sectors in the active boundary-wire installation."""

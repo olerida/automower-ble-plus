@@ -49,12 +49,28 @@
           "change_pin": "Cambiar el PIN",
           "lawn_coverage": "Cobertura del césped",
           "exit_angles": "Ángulos de salida",
+          "station_search": "Búsqueda de la estación de carga",
           "request_connect_pairing_code": "Obtener código de vinculación de Automower Connect",
           "remove_connect_pairings": "Desvincular las cuentas de Automower Connect",
           "regenerate_aim_map": "Volver a generar el mapa AIM",
           "setup_epos_origin": "Configurar origen EPOS de Husqvarna Cloud",
           "change_epos_boundary": "Cambiar tipo de perímetro",
           "station_pairing": "Emparejar base de carga"
+        }
+      },
+      "station_search": {
+        "title": "Búsqueda de la estación de carga",
+        "description": "Elige cómo vuelve el cortacésped a la estación de carga en la instalación activa con cable perimetral. El retardo indica cuánto espera antes de seguir cada cable.",
+        "data": {
+          "station_search_range": "Alcance de la señal de la estación",
+          "station_search_boundary": "Seguir el cable perimetral",
+          "station_search_boundary_delay": "Retardo del cable perimetral",
+          "station_search_guide_1": "Seguir la guía 1",
+          "station_search_guide_1_delay": "Retardo de la guía 1",
+          "station_search_guide_2": "Seguir la guía 2",
+          "station_search_guide_2_delay": "Retardo de la guía 2",
+          "station_search_guide_3": "Seguir la guía 3",
+          "station_search_guide_3_delay": "Retardo de la guía 3"
         }
       },
       "exit_angles": {
@@ -245,6 +261,9 @@
       "station_scan_waiting": "Buscando bases de carga por Bluetooth."
     },
     "error": {
+      "station_search_changed": "Los ajustes de búsqueda o la instalación activa han cambiado. Revisa los valores actualizados antes de guardar.",
+      "station_search_invalid": "Introduce los retardos en minutos enteros dentro del intervalo indicado.",
+      "station_search_failed": "El cortacésped no pudo guardar los ajustes de búsqueda. Home Assistant comprobó los valores anteriores.",
       "lawn_coverage_changed": "Han cambiado los puntos de inicio o la instalación activa. Revisa los ajustes actualizados antes de guardar.",
       "exit_angles_changed": "Los ángulos de salida o la instalación activa han cambiado. Revisa los valores actualizados antes de guardar.",
       "exit_angles_invalid": "Introduce números enteros dentro de los límites indicados. Cada ángulo mínimo debe ser igual o inferior a su máximo.",
@@ -270,6 +289,9 @@
       "invalid_station_serial": "Introduce los dígitos del número de serie que figura en la etiqueta de la base."
     },
     "abort": {
+      "station_search_unavailable": "Los ajustes de búsqueda de la estación de carga no están disponibles en este momento.",
+      "station_search_saved": "El cortacésped confirmó los ajustes de búsqueda de la estación de carga.",
+      "station_search_unconfirmed": "Home Assistant no pudo verificar los cambios. Vuelve a abrir Búsqueda de la estación de carga para consultar los ajustes guardados.",
       "lawn_coverage_unavailable": "La cobertura del césped no está disponible en este cortacésped en este momento.",
       "exit_angles_unavailable": "Los ángulos de salida no están disponibles en este cortacésped.",
       "exit_angles_saved": "El cortacésped confirmó los dos sectores de salida.",
@@ -1845,6 +1867,13 @@
     }
   },
   "selector": {
+    "station_search_range": {
+      "options": {
+        "minimum": "Mínimo",
+        "medium": "Medio",
+        "maximum": "Máximo"
+      }
+    },
     "lawn_coverage_wire": {
       "options": {
         "boundary_right": "Cable delimitador derecho",

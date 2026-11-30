@@ -82,6 +82,19 @@ class SettingVariant:
     availability: Command | None = None
     requires_pin: bool = False
     pin_after_value: bool = False
+    availability_arguments: bytes | None = None
+
+    @property
+    def availability_read(self) -> Reading | None:
+        """Build the live capability probe with its own arguments if needed."""
+        if self.availability is None:
+            return None
+        arguments = self.availability_arguments
+        return Reading(
+            self.availability,
+            U8,
+            self.read.arguments if arguments is None else arguments,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +135,7 @@ def _variant(
     arguments: bytes = b"",
     requires_pin: bool = False,
     pin_after_value: bool = False,
+    availability_arguments: bytes | None = None,
 ) -> SettingVariant:
     return SettingVariant(
         Reading(Command(family, get), codec, arguments),
@@ -129,6 +143,7 @@ def _variant(
         Command(family, available) if available is not None else None,
         requires_pin,
         pin_after_value,
+        availability_arguments,
     )
 
 
@@ -186,7 +201,7 @@ _SETTINGS = (
     Setting("automatic_passage_handling", (_variant(4706, 4, 5),)),
     Setting(
         "station_search_range",
-        (_variant(4708, 5, 6),),
+        (_variant(4708, 5, 6, available=0, availability_arguments=b"\x04"),),
         options=("minimum", "medium", "maximum"),
         maximum=2,
     ),

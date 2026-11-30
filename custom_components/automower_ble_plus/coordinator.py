@@ -264,6 +264,8 @@ from .station import (
     STATION_CONNECTED,
     STATION_LINK_READINGS,
     STATION_SERIAL,
+    StationSearchError,
+    StationSearchSnapshot,
     async_get_loop_signals,
     async_pair_charging_station,
 )
@@ -546,6 +548,24 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             for setting in self.settings
             if setting.key in EXIT_ANGLE_KEYS
         }
+
+    @property
+    def station_search_settings(self) -> dict[str, Setting]:
+        """Return the controls on the app's wired charging station search page."""
+        return {
+            setting.key: setting
+            for setting in self.settings
+            if setting.key.startswith("station_search_")
+            and setting.key != "station_search_direct"
+        }
+
+    @property
+    def can_edit_station_search(self) -> bool:
+        """Offer search settings for wired installations with a live control."""
+        data = self.data or {}
+        return data.get("epos_enabled") != 1 and any(
+            key in data for key in self.station_search_settings
+        )
 
     @property
     def can_set_global_height_mm(self) -> bool:
@@ -1213,12 +1233,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         for variant in variants:
             try:
                 if (
-                    variant.availability is not None
-                    and await self._read(
-                        Reading(variant.availability, U8, variant.read.arguments)
-                    )
-                    != 1
-                ):
+                    available := variant.availability_read
+                ) is not None and await self._read(available) != 1:
                     has_implemented_variant = True
                     continue
                 value = await self._read(variant.read)
@@ -2136,6 +2152,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise ValueError(
                     "The mower does not report an available Automower Connect module"
                 )
+            if (
+                setting.key.startswith("station_search_")
+                and (available := variant.availability_read) is not None
+                and await self._read(available) != 1
+            ):
+                raise ValueError(
+                    "The mower does not report this search setting as available"
+                )
             if variant.write == SET_LEGACY_BOUNDARY_CORRIDOR:
                 minimum_corridor = await self._read(MINIMUM_LEGACY_BOUNDARY_CORRIDOR)
                 if value < minimum_corridor:
@@ -2160,6 +2184,142 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             raise HomeAssistantError(f"Could not set {setting.key}: {err}") from err
         self.async_set_updated_data({**self.data, setting.key: actual})
         return actual
+
+    async def _async_read_station_search(self) -> StationSearchSnapshot:
+        installation = await async_active_installation_id(self.client)
+        if await async_epos_enabled(self.client):
+            raise ValueError(
+                "Station search settings require a boundary-wire installation"
+            )
+        values = {}
+        for key, setting in self.station_search_settings.items():
+            try:
+                value = await self._probe_setting(setting)
+            except CommandRejected as err:
+                if err.result not in (
+                    ResponseResult.NOT_AVAILABLE,
+                    ResponseResult.OUT_OF_RANGE,
+                ):
+                    raise
+                self.setting_variants.pop(key, None)
+                continue
+            if value is not None:
+                values[key] = value
+        await self._async_confirm_map_installation(installation)
+        return StationSearchSnapshot(installation, values)
+
+    def _async_publish_station_search(self, snapshot: StationSearchSnapshot) -> None:
+        data = dict(self.data)
+        for key in self.station_search_settings.keys() - snapshot.values.keys():
+            data.pop(key, None)
+        self.async_set_updated_data({**data, **snapshot.values})
+
+    async def async_read_station_search(self) -> StationSearchSnapshot:
+        """Read the search controls for the currently active installation."""
+        async with self._operation_lock:
+            try:
+                await self._async_connect()
+                snapshot = await self._async_read_station_search()
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise StationSearchError("station_search_unavailable") from err
+            self._async_publish_station_search(snapshot)
+            return snapshot
+
+    async def _async_write_station_search(
+        self,
+        before: StationSearchSnapshot,
+        values: dict[str, int],
+        attempted: dict[str, int],
+    ) -> StationSearchSnapshot:
+        for key, value in values.items():
+            if value == before.values[key]:
+                continue
+            await self._async_confirm_map_installation(before.installation_id)
+            variant = self.setting_variants[key]
+            if (
+                (available := variant.availability_read) is not None
+                and await self._read(available) != 1
+            ) or await self._read(variant.read) != before.values[key]:
+                raise ValueError("The search setting changed during the update")
+            attempted[key] = value
+            payload = variant.read.arguments + variant.read.codec.pack(value)
+            await self.client.command(variant.write, payload)
+            if await self._read(variant.read) != value:
+                raise ValueError("The mower did not confirm the search setting")
+        actual = await self._async_read_station_search()
+        if actual != StationSearchSnapshot(before.installation_id, values):
+            raise ValueError("The mower did not confirm the search settings")
+        return actual
+
+    async def async_replace_station_search(
+        self, expected: StationSearchSnapshot, values: dict[str, int]
+    ) -> None:
+        """Apply search settings to the same installation and verify the values."""
+        async with self._operation_lock:
+            try:
+                if self.appdrive_active or self.wire_test_active:
+                    raise ValueError(
+                        "Stop the active manoeuvre before changing search settings"
+                    )
+                await self._async_connect()
+                before = await self._async_read_station_search()
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise StationSearchError("station_search_unavailable") from err
+            if before != expected:
+                self._async_publish_station_search(before)
+                raise StationSearchError("station_search_changed", before)
+            settings = self.station_search_settings
+            try:
+                if before.values.keys() != values.keys():
+                    raise ValueError("The submitted search settings do not match")
+                for key, value in values.items():
+                    if value != before.values[key]:
+                        settings[key].encode(self.setting_variants[key], value)
+            except (ValueError, StructError) as err:
+                raise StationSearchError("station_search_invalid", before) from err
+            attempted: dict[str, int] = {}
+            try:
+                actual = await self._async_write_station_search(
+                    before, values, attempted
+                )
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                restored = None
+                if self.client.is_connected():
+                    with suppress(
+                        CommandRejected, MowerConnectionError, ValueError, StructError
+                    ):
+                        current = await self._async_read_station_search()
+                        if (
+                            current.installation_id == before.installation_id
+                            and current.values.keys() == before.values.keys()
+                            and all(
+                                v in (before.values[k], attempted.get(k))
+                                for k, v in current.values.items()
+                            )
+                        ):
+                            restored = await self._async_write_station_search(
+                                current, before.values, {}
+                            )
+                if restored is not None:
+                    self._async_publish_station_search(restored)
+                    raise StationSearchError("station_search_failed", restored) from err
+                raise StationSearchError("station_search_unconfirmed") from err
+            self._async_publish_station_search(actual)
 
     async def _async_read_exit_angles(self) -> ExitAnglesSnapshot:
         installation = await async_active_installation_id(self.client)

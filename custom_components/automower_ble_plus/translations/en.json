@@ -49,12 +49,28 @@
           "change_pin": "Change PIN",
           "lawn_coverage": "Lawn coverage",
           "exit_angles": "Exit angles",
+          "station_search": "Charging station search",
           "request_connect_pairing_code": "Get Automower Connect pairing code",
           "remove_connect_pairings": "Remove paired Automower Connect accounts",
           "regenerate_aim_map": "Regenerate AIM map",
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
           "change_epos_boundary": "Change perimeter type",
           "station_pairing": "Pair charging station"
+        }
+      },
+      "station_search": {
+        "title": "Charging station search",
+        "description": "Choose how the mower returns to its charging station in the active boundary-wire installation. A wire's delay is the time the mower waits before following that wire.",
+        "data": {
+          "station_search_range": "Charging station signal range",
+          "station_search_boundary": "Follow the boundary wire",
+          "station_search_boundary_delay": "Boundary wire delay",
+          "station_search_guide_1": "Follow guide 1",
+          "station_search_guide_1_delay": "Guide 1 delay",
+          "station_search_guide_2": "Follow guide 2",
+          "station_search_guide_2_delay": "Guide 2 delay",
+          "station_search_guide_3": "Follow guide 3",
+          "station_search_guide_3_delay": "Guide 3 delay"
         }
       },
       "exit_angles": {
@@ -245,6 +261,9 @@
       "station_scan_waiting": "Looking for charging stations over Bluetooth."
     },
     "error": {
+      "station_search_changed": "The search settings or active installation changed. Review the updated settings before saving.",
+      "station_search_invalid": "Enter delays in whole minutes within the displayed range.",
+      "station_search_failed": "The mower could not save the search settings. Home Assistant verified the previous values.",
       "lawn_coverage_changed": "The mower's starting points or active installation changed. Review the updated settings before saving.",
       "exit_angles_changed": "The exit angles or active installation changed. Review the updated values before saving.",
       "exit_angles_invalid": "Enter whole numbers within the displayed limits. Each minimum angle must be at or below its maximum.",
@@ -270,6 +289,9 @@
       "invalid_station_serial": "Enter the digits from the charging station's serial number label."
     },
     "abort": {
+      "station_search_unavailable": "Charging station search settings are currently unavailable.",
+      "station_search_saved": "The mower confirmed its charging station search settings.",
+      "station_search_unconfirmed": "Home Assistant could not verify the changes. Reopen Charging station search to check the stored settings.",
       "lawn_coverage_unavailable": "Lawn coverage is currently unavailable on this mower.",
       "exit_angles_unavailable": "Exit angles are currently unavailable on this mower.",
       "exit_angles_saved": "The mower confirmed both departure sectors.",
@@ -1845,6 +1867,13 @@
     }
   },
   "selector": {
+    "station_search_range": {
+      "options": {
+        "minimum": "Minimum",
+        "medium": "Medium",
+        "maximum": "Maximum"
+      }
+    },
     "lawn_coverage_wire": {
       "options": {
         "boundary_right": "Boundary wire, right",
