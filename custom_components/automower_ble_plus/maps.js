@@ -39,7 +39,8 @@ const COPY = {
     scheduleDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     mowingSettings: "Mowing settings", mowingSetting: "Setting", mowingValue: "Value",
     mowUntilComplete: "Mow area until complete", mowingRequested: "Mowing requested for this area.",
-    mowSecondary: "Mow secondary area", startSecondary: "Start mowing",
+    mowSecondary: "Mow secondary area", startMowing: "Start mowing",
+    mowDuration: "Mowing duration", hours: "hours",
     noTransport: "No transport path to this area",
     moveToSecondary: "Place the mower inside this area before starting. Return it to the charging station when mowing ends.",
     secondaryUntilBattery: "The mower will cut until the battery runs low.",
@@ -100,7 +101,8 @@ const COPY = {
     scheduleDays: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
     mowingSettings: "Ajustes de corte", mowingSetting: "Ajuste", mowingValue: "Valor",
     mowUntilComplete: "Segar el área hasta completarla", mowingRequested: "Se ha solicitado el corte de esta área.",
-    mowSecondary: "Segar área secundaria", startSecondary: "Empezar a segar",
+    mowSecondary: "Segar área secundaria", startMowing: "Empezar a segar",
+    mowDuration: "Duración del corte", hours: "horas",
     noTransport: "El área no tiene camino de transporte",
     moveToSecondary: "Coloca el cortacésped dentro del área antes de empezar. Llévalo de vuelta a la estación de carga cuando termine.",
     secondaryUntilBattery: "El cortacésped segará hasta que quede poca batería.",
@@ -404,6 +406,10 @@ class AutomowerMaps extends HTMLElement {
               <label><span data-text="mowingSetting"></span><select id="mowing-setting"></select></label>
               <label><span id="mowing-value-label"></span><span id="mowing-value"></span></label>
             </div>
+            <div class="actions" id="mow-timed" hidden>
+              <label><span data-text="mowDuration"></span><select id="mow-duration"></select></label>
+              <button type="button" id="mow-for" data-text="startMowing"></button>
+            </div>
             <div class="actions">
               <button type="submit" id="mowing-save" class="primary" data-text="save"></button>
               <button type="button" id="mow-until-complete" data-text="mowUntilComplete" hidden></button>
@@ -418,7 +424,7 @@ class AutomowerMaps extends HTMLElement {
           <p id="secondary-battery" data-text="secondaryUntilBattery" hidden></p>
           <form method="dialog" class="actions">
             <button value="cancel" data-text="cancel" autofocus></button>
-            <button value="start" class="primary" data-text="startSecondary"></button>
+            <button value="start" class="primary" data-text="startMowing"></button>
           </form>
         </dialog>
         <dialog id="schedule-dialog" aria-labelledby="schedule-title">
@@ -497,11 +503,13 @@ class AutomowerMaps extends HTMLElement {
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
+    ui["mow-for"].addEventListener("click", () =>
+      this._startMappedMowing({minutes: Number(ui["mow-duration"].value)}));
     ui["mow-until-complete"].addEventListener("click", () => {
       if (this.busy) return;
       const pattern = this.mowingSnapshot.secondary_mowing;
       if (!pattern) {
-        this._startMappedMowing(false);
+        this._startMappedMowing();
         return;
       }
       ui["secondary-battery"].hidden = pattern !== "random";
@@ -510,7 +518,7 @@ class AutomowerMaps extends HTMLElement {
     });
     ui["secondary-dialog"].addEventListener("close", () => {
       if (ui["secondary-dialog"].returnValue === "start" && ui["mowing-dialog"].open) {
-        this._startMappedMowing(true);
+        this._startMappedMowing({secondary: true});
       }
     });
     ui["mowing-dialog"].addEventListener("cancel", event => {
@@ -1236,6 +1244,10 @@ class AutomowerMaps extends HTMLElement {
     start.hidden = !snapshot.can_mow_until_complete && !snapshot.secondary_mowing;
     start.textContent = snapshot.secondary_mowing === "random"
       ? this.copy.mowSecondary : this.copy.mowUntilComplete;
+    const durations = snapshot.mowing_durations || [];
+    ui["mow-timed"].hidden = !durations.length;
+    ui["mow-duration"].replaceChildren(...durations.map(minutes =>
+      labeledOption(minutes, `${minutes / 60} ${this.copy.hours}`)));
     ui["mowing-setting"].replaceChildren(...keys.map(key => labeledOption(key, this._mowingLabel(key))));
     if (keys.includes(previousKey)) ui["mowing-setting"].value = previousKey;
     if (keys.length) this._renderMowingValue();
@@ -1318,19 +1330,24 @@ class AutomowerMaps extends HTMLElement {
     }
   }
 
-  async _startMappedMowing(secondary) {
-    if (this.busy || this.ui["mow-until-complete"].hidden) return;
+  async _startMappedMowing({secondary = false, minutes = null} = {}) {
+    if (this.busy) return;
     const ui = this.ui;
+    const snapshot = this.mowingSnapshot;
+    const timed = minutes !== null;
+    if (timed ? !snapshot.mowing_durations?.includes(minutes) : ui["mow-until-complete"].hidden) return;
+    const service = timed ? "mow_for" : secondary ? "mow_secondary_area" : "mow_work_area_until_complete";
     const note = ui["mowing-result"];
     const controls = ui["mowing-form"].elements;
     this.busy = true;
     note.hidden = true;
     for (const control of controls) control.disabled = true;
     try {
-      await this._action(secondary ? "mow_secondary_area" : "mow_work_area_until_complete", {
-        mission_id: this.mowingSnapshot.mission_id,
+      await this._action(service, {
+        mission_id: snapshot.mission_id,
         map_context: this.mowingTarget,
-        ...(secondary ? { expected_pattern: this.mowingSnapshot.secondary_mowing } : {}),
+        ...(timed ? { minutes } : {}),
+        ...(secondary ? { expected_pattern: snapshot.secondary_mowing } : {}),
       }, false);
       note.textContent = this.copy.mowingRequested;
       note.dataset.error = "false";

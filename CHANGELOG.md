@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.68.0
+
+- Select a connected work area with random mowing in **Automower Maps → Mowing settings** and start it for 3, 6 or 12 hours.
+- Home Assistant verifies the map, linked work area and current mowing pattern before sending the request over Bluetooth. Compatible wired AIM areas also support this control.
+
 ## v0.67.0
 
 - Open **Configure → Mowing and parking** to mow or park for the durations offered in Automower Connect, park until the next scheduled start, or resume the weekly schedule.

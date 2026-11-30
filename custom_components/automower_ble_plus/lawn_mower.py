@@ -71,8 +71,22 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
     async def async_pause(self) -> None:
         await self.coordinator.async_mower_action("pause")
 
-    async def async_mow_for(self, minutes: int, mission_id: int | None = None) -> None:
+    async def async_mow_for(
+        self,
+        minutes: int,
+        mission_id: int | None = None,
+        map_context: dict | None = None,
+    ) -> None:
         """Mow outside the normal schedule for the requested duration."""
+        if map_context is not None:
+            if not mission_id:
+                raise HomeAssistantError(
+                    "A timed start from the map requires a linked work area ID"
+                )
+            await self.coordinator.async_start_work_area(
+                mission_id, map_context, duration=minutes * 60
+            )
+            return
         await self.coordinator.async_mower_action(
             "mow_for", minutes * 60, mission_id=mission_id
         )

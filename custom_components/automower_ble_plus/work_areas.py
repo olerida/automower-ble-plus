@@ -237,9 +237,9 @@ async def async_confirm_linked_area(
 
 
 async def async_work_area_start_pattern(
-    client: AutomowerClient, mission_id: int, *, allow_random: bool = False
+    client: AutomowerClient, mission_id: int
 ) -> str | None:
-    """Return the live mowing pattern when the mission accepts an untimed start."""
+    """Return the pattern when a linked mission is enabled for mowing."""
     if not mission_id:
         return None
     identity = U32.pack(mission_id)
@@ -253,7 +253,7 @@ async def async_work_area_start_pattern(
                 != 1
             ):
                 return None
-        elif mission_type != 1 or not allow_random:
+        elif mission_type not in (0, 1):
             return None
     except CommandRejected as err:
         if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
@@ -268,7 +268,8 @@ async def async_work_area_start_pattern(
         if not err.unsupported:
             raise
         # Earlier firmware has no disabled mission state.
-    return _MOWING_PATTERNS[mission_type]
+    # Older mapped areas use the default mission type for irregular mowing.
+    return "systematic" if mission_type == 2 else "random"
 
 
 async def async_confirm_schedulable_area(

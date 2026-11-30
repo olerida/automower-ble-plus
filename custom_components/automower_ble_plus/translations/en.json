@@ -1253,6 +1253,10 @@
         "mission_id": {
           "name": "Work area ID",
           "description": "Optional ID from Read work areas."
+        },
+        "map_context": {
+          "name": "Map snapshot",
+          "description": "Optional map context to verify the selected random mowing area before starting. Supply the linked work area ID."
         }
       }
     },

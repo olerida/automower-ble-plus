@@ -20,6 +20,9 @@ mow_for:
           max: 4294967295
           step: 1
           mode: box
+    map_context:
+      selector:
+        object:
 mow_work_area_until_complete:
   target:
     entity:

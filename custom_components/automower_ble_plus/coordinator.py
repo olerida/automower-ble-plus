@@ -2983,10 +2983,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         mission_id: int,
         map_context: dict | None,
         *,
+        duration: int = 0,
         secondary: bool = False,
         expected_pattern: str | None = None,
     ) -> None:
-        """Start a systematic pass or a confirmed secondary area without a timer."""
+        """Start a linked mowing mission after verifying the requested map context."""
         kind = MapKind(map_context["map_type"]) if map_context else MapKind.SITE
         if secondary and (map_context is None or kind is not MapKind.SITE):
             raise HomeAssistantError("Select a secondary area on the installation map")
@@ -3016,14 +3017,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     if map_context is not None
                     else await async_active_installation_id(self.client)
                 )
-                pattern = await async_work_area_start_pattern(
-                    self.client, mission_id, allow_random=secondary
-                )
-                if pattern is None:
+                pattern = await async_work_area_start_pattern(self.client, mission_id)
+                if secondary and pattern is None:
+                    raise ValueError("Select an enabled secondary mowing area")
+                if duration and pattern != "random":
+                    raise ValueError("Select an enabled work area with random mowing")
+                if not (duration or secondary) and pattern != "systematic":
                     raise ValueError(
-                        "Select an enabled secondary mowing area"
-                        if secondary
-                        else "Select an enabled work area with systematic mowing"
+                        "Select an enabled work area with systematic mowing"
                     )
                 if expected_pattern is not None and pattern != expected_pattern:
                     raise ValueError("The mowing pattern changed. Read the area again")
@@ -3033,23 +3034,25 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         validate_mowing_polygon, map_svg, feature_id
                     )
                     await async_confirm_linked_area(self.client, mission_id, feature_id)
-                    if (
-                        secondary
-                        and await self.hass.async_add_executor_job(
+                    if kind is MapKind.SITE and (secondary or duration):
+                        transport = await self.hass.async_add_executor_job(
                             has_transport_to_work_area, map_svg, feature_id
                         )
-                        is not False
-                    ):
-                        raise ValueError(
-                            "The installation map does not show a secondary work area"
-                        )
+                        if secondary and transport is not False:
+                            raise ValueError(
+                                "The installation map does not show a secondary work area"
+                            )
+                        if duration and transport is not True:
+                            raise ValueError(
+                                "Timed mowing requires a work area with charging station access"
+                            )
                 await self._async_confirm_map_installation(installation)
                 mode = (
                     ModeOfOperation.MANUAL
-                    if pattern == "random"
+                    if secondary and pattern == "random"
                     else ModeOfOperation.AUTO
                 )
-                await self._async_mow_for(0, mission_id, mode=mode)
+                await self._async_mow_for(duration, mission_id, mode=mode)
             except (
                 CommandRejected,
                 MowerConnectionError,
@@ -3199,22 +3202,21 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             result = await async_get_area_mowing_settings(
                 self.client, mission_id, height_max, pattern_presets=pattern_presets
             )
-            pattern = result["settings"].get("mowing_pattern")
-            if pattern in {"random", "systematic"}:
-                secondary = (
-                    kind is MapKind.SITE
-                    and await self.hass.async_add_executor_job(
+            pattern = await async_work_area_start_pattern(self.client, mission_id)
+            if pattern is not None:
+                transport = (
+                    await self.hass.async_add_executor_job(
                         has_transport_to_work_area, svg, feature_id
                     )
-                    is False
+                    if kind is MapKind.SITE
+                    else True
                 )
-                start_pattern = await async_work_area_start_pattern(
-                    self.client, mission_id, allow_random=secondary
-                )
-                if start_pattern == "systematic":
+                if pattern == "systematic":
                     result["can_mow_until_complete"] = True
-                if start_pattern is not None and secondary:
-                    result["secondary_mowing"] = start_pattern
+                elif transport is True:
+                    result["mowing_durations"] = [180, 360, 720]
+                if transport is False:
+                    result["secondary_mowing"] = pattern
             await confirm()
             return {
                 **result,

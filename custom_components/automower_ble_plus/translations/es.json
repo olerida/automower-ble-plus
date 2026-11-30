@@ -1253,6 +1253,10 @@
         "mission_id": {
           "name": "ID del área de trabajo",
           "description": "ID opcional devuelto por Leer áreas de trabajo."
+        },
+        "map_context": {
+          "name": "Selección del mapa",
+          "description": "Contexto opcional para verificar el área de corte aleatorio antes de empezar. Indica también el ID del área asociada."
         }
       }
     },

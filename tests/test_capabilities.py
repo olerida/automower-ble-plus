@@ -4733,9 +4733,21 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 "expected_pattern": "random",
             }
             client.values[mission_type] = b"\x01"
-            assert (await map_action("get_map_work_area_mowing", **mapped_secondary))[
-                "secondary_mowing"
-            ] == "random"
+            secondary_settings = await map_action(
+                "get_map_work_area_mowing", **mapped_secondary
+            )
+            assert secondary_settings["secondary_mowing"] == "random"
+            assert "mowing_durations" not in secondary_settings
+            timed_request = {**completion_request, "minutes": 360}
+            timed_override = (Command(4658, 9), U32.pack(21600) + mission)
+            client.values[timed_override] = b""
+            with pytest.raises(HomeAssistantError, match="charging station access"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_for",
+                    {**timed_request, "map_context": mapped_secondary},
+                    blocking=True,
+                )
             with pytest.raises(
                 HomeAssistantError, match="requires the work area ID and no duration"
             ):
@@ -4752,16 +4764,33 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     {**secondary_request, "expected_pattern": "systematic"},
                     blocking=True,
                 )
-            maps[100] = secondary_site.replace(
+            connected_site = secondary_site.replace(
                 b'id="entry" stroke="blue" display="none"', b'id="entry" stroke="blue"'
             )
+            maps[100] = connected_site
             connected_context = {
                 **mapped_secondary,
                 "expected_checksum": md5(maps[100], usedforsecurity=False).hexdigest(),
             }
-            assert "secondary_mowing" not in await map_action(
+            connected_settings = await map_action(
                 "get_map_work_area_mowing", **connected_context
             )
+            assert "secondary_mowing" not in connected_settings
+            assert connected_settings["mowing_durations"] == [180, 360, 720]
+            timed_connected = {**timed_request, "map_context": connected_context}
+            with pytest.raises(HomeAssistantError, match="active map changed"):
+                await hass.services.async_call(
+                    DOMAIN, "mow_for", timed_request, blocking=True
+                )
+            client.values[mission_enabled] = b"\0"
+            assert "mowing_durations" not in await map_action(
+                "get_map_work_area_mowing", **connected_context
+            )
+            with pytest.raises(HomeAssistantError, match="enabled work area"):
+                await hass.services.async_call(
+                    DOMAIN, "mow_for", timed_connected, blocking=True
+                )
+            client.values[mission_enabled] = b"\1"
             with pytest.raises(HomeAssistantError, match="active map changed"):
                 await hass.services.async_call(
                     DOMAIN, "mow_secondary_area", secondary_request, blocking=True
@@ -4804,6 +4833,25 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 blocking=True,
             )
             assert client.calls.count(auto_mode) == 1
+            assert client.calls.count(completion_override) == 3
+            assert poi_commands == [(Command(4586, 4), b"")]
+            poi_commands.clear()
+            maps[100] = connected_site
+            assert "mowing_durations" not in await map_action(
+                "get_map_work_area_mowing", **connected_context
+            )
+            with pytest.raises(HomeAssistantError, match="random mowing"):
+                await hass.services.async_call(
+                    DOMAIN, "mow_for", timed_connected, blocking=True
+                )
+            assert timed_override not in client.calls and not poi_commands
+            client.values[mission_type] = b"\x01"
+            client.values[read_mode] = b"\x02"
+            await hass.services.async_call(
+                DOMAIN, "mow_for", timed_connected, blocking=True
+            )
+            assert client.calls.count(auto_mode) == 2
+            assert client.calls.count(timed_override) == 1
             assert client.calls.count(completion_override) == 3
             assert poi_commands == [(Command(4586, 4), b"")]
             poi_commands.clear()
@@ -5266,7 +5314,7 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
                     return b""
                 case 13:
                     assert payload == U32.pack(12)
-                    return b"\1"
+                    return b"\0"
         if operation.family == 4690:
             match operation.operation:
                 case 4:
@@ -5431,6 +5479,22 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
                     "cutting_height": 35,
                     "cutting_height_unit": "%",
                 }
+                assert settings["mowing_durations"] == [180, 360, 720]
+                start = (Command(4586, 4), b"")
+                timed = (Command(4658, 9), U32.pack(10800) + U32.pack(12))
+                client.values.update({timed: b"", start: b""})
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_for",
+                    {
+                        "entity_id": entity_id,
+                        "mission_id": 12,
+                        "minutes": 180,
+                        "map_context": {**area_edit, "map_type": "zones"},
+                    },
+                    blocking=True,
+                )
+                assert client.calls.count(timed) == 1 and client.calls.count(start) == 1
                 change_height = dict(
                     area_edit,
                     expected_mission_id=12,
