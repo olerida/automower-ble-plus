@@ -1285,7 +1285,7 @@
     },
     "mow_secondary_area": {
       "name": "Cortar área secundaria",
-      "description": "Inicia el corte en el área secundaria. Deja la duración vacía para cortar hasta que baje la batería.",
+      "description": "Inicia el corte tras colocar el cortacésped en el área secundaria. Con una selección del mapa, completa el corte sistemático o siega el área aleatoria hasta que quede poca batería.",
       "fields": {
         "minutes": {
           "name": "Duración",
@@ -1294,6 +1294,14 @@
         "mission_id": {
           "name": "ID del área de trabajo",
           "description": "ID opcional devuelto por Leer áreas de trabajo."
+        },
+        "map_context": {
+          "name": "Selección del mapa",
+          "description": "Indica el ID del elemento, el tipo de mapa, su suma de comprobación y el ID de la instalación actual. Usa el ID del área asociada y deja la duración en blanco."
+        },
+        "expected_pattern": {
+          "name": "Patrón de corte esperado",
+          "description": "Comprueba que el patrón de corte del área seleccionada sigue siendo el mismo antes de empezar."
         }
       }
     },

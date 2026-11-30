@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.64.0
+
+- Start an EPOS work area without a transport path from **Automower Maps → Mowing settings**. Home Assistant asks you to place the mower in the area before you confirm.
+- A systematic area runs until complete. A random area runs in secondary mode until the battery runs low.
+
 ## v0.63.0
 
 - Start a systematic work area and let the mower finish it at its own pace. In **Automower Maps**, select the area and open **Mowing settings → Mow area until complete**.

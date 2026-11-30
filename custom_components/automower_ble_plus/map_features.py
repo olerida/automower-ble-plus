@@ -69,6 +69,50 @@ def has_parking_destination(svg: str) -> bool:
     return len(paths) == 1 and paths[0].get("display", "").lower() != "none"
 
 
+def _contains(point: dict[str, int], polygon: list[dict[str, int]]) -> bool:
+    winding = 0
+    for start, end in pairwise([*polygon, polygon[0]]):
+        x, y = point["x_mm"] - start["x_mm"], point["y_mm"] - start["y_mm"]
+        dx, dy = end["x_mm"] - start["x_mm"], end["y_mm"] - start["y_mm"]
+        cross = dx * y - dy * x
+        if 0 <= y < dy and cross > 0:
+            winding += 1
+        elif dy <= y < 0 and cross < 0:
+            winding -= 1
+    return winding != 0
+
+
+def has_transport_to_work_area(svg: str, area_id: str) -> bool | None:
+    """Check the docking point and enabled transport paths against the polygon."""
+    _, root = parse_map_svg(svg)
+    areas = [
+        shape
+        for shape in root
+        if shape.get("id") == area_id
+        and _feature_type(shape, MapKind.SITE) == "work_area"
+    ]
+    stations = [
+        shape
+        for shape in root
+        if _feature_type(shape, MapKind.SITE) == "charging_station"
+    ]
+    if (
+        len(areas) != 1
+        or len(stations) != 1
+        or len(station := _points(stations[0])) != 2
+    ):
+        return None
+    polygon = _points(areas[0])
+    return _contains(station[1], polygon) or any(
+        _contains(point, polygon)
+        for shape in root
+        if shape.tag.removeprefix(SVG_NAMESPACE) == "polyline"
+        and _feature_type(shape, MapKind.SITE) != "charging_station"
+        and shape.get("display", "").lower() != "none"
+        for point in _points(shape)[1:]
+    )
+
+
 def describe_map_features(
     svg: str,
     kind: MapKind,

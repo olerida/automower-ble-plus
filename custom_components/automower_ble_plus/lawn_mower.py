@@ -7,6 +7,7 @@ from homeassistant.components.lawn_mower import (
     LawnMowerEntityFeature,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import MowerEntry
@@ -84,14 +85,32 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         self, mission_id: int, map_context: dict | None = None
     ) -> None:
         """Start the selected systematic area without a timed override."""
-        await self.coordinator.async_mow_work_area_until_complete(
-            mission_id, map_context
-        )
+        await self.coordinator.async_start_work_area(mission_id, map_context)
 
     async def async_mow_secondary_area(
-        self, minutes: int | None = None, mission_id: int | None = None
+        self,
+        minutes: int | None = None,
+        mission_id: int | None = None,
+        map_context: dict | None = None,
+        expected_pattern: str | None = None,
     ) -> None:
         """Start the mower in the secondary area for a duration or until the battery runs low."""
+        if map_context is not None:
+            if not mission_id or minutes is not None:
+                raise HomeAssistantError(
+                    "Starting a mapped secondary area requires the work area ID and no duration"
+                )
+            await self.coordinator.async_start_work_area(
+                mission_id,
+                map_context,
+                secondary=True,
+                expected_pattern=expected_pattern,
+            )
+            return
+        if expected_pattern is not None:
+            raise HomeAssistantError(
+                "Provide the installation map context to check the mowing pattern"
+            )
         await self.coordinator.async_mower_action(
             "mow_secondary_area",
             minutes * 60 if minutes is not None else None,

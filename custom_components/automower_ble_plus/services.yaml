@@ -72,6 +72,13 @@ mow_secondary_area:
           max: 4294967295
           step: 1
           mode: box
+    map_context:
+      selector:
+        object:
+    expected_pattern:
+      selector:
+        select:
+          options: [random, systematic]
 get_schedule:
   target:
     entity:

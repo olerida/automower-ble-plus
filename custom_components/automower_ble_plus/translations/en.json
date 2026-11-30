@@ -1285,7 +1285,7 @@
     },
     "mow_secondary_area": {
       "name": "Mow secondary area",
-      "description": "Start mowing in the secondary area. Leave the duration empty to mow until the battery is low.",
+      "description": "Start mowing after placing the mower in the secondary area. With a map selection, allow the systematic area to finish or mow a random area until the battery runs low.",
       "fields": {
         "minutes": {
           "name": "Duration",
@@ -1294,6 +1294,14 @@
         "mission_id": {
           "name": "Work area ID",
           "description": "Optional ID from Read work areas."
+        },
+        "map_context": {
+          "name": "Map selection",
+          "description": "Pass the feature ID, map type, checksum and current installation ID. Use the linked work area ID and leave duration empty."
+        },
+        "expected_pattern": {
+          "name": "Expected mowing pattern",
+          "description": "Check that the selected area's mowing pattern still matches before starting."
         }
       }
     },

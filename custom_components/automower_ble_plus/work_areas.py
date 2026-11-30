@@ -236,35 +236,39 @@ async def async_confirm_linked_area(
         raise ValueError("The mowing mission no longer matches this area")
 
 
-async def async_can_mow_work_area_until_complete(
-    client: AutomowerClient, mission_id: int
-) -> bool:
-    """Check that the mission uses systematic mowing and accepts a start."""
+async def async_work_area_start_pattern(
+    client: AutomowerClient, mission_id: int, *, allow_random: bool = False
+) -> str | None:
+    """Return the live mowing pattern when the mission accepts an untimed start."""
     if not mission_id:
-        return False
+        return None
     identity = U32.pack(mission_id)
     try:
-        if U8.unpack(await client.command(_TYPE, identity))[0] != 2:
-            return False
-        if (
-            _SYSTEMATIC_AVAILABLE.decode(
-                await client.command(_SYSTEMATIC_AVAILABLE.command)
-            )
-            != 1
-        ):
-            return False
+        mission_type = U8.unpack(await client.command(_TYPE, identity))[0]
+        if mission_type == 2:
+            if (
+                _SYSTEMATIC_AVAILABLE.decode(
+                    await client.command(_SYSTEMATIC_AVAILABLE.command)
+                )
+                != 1
+            ):
+                return None
+        elif mission_type != 1 or not allow_random:
+            return None
     except CommandRejected as err:
         if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
-            return False
+            return None
         raise
     try:
-        return U8.unpack(await client.command(_ENABLED, identity))[0] == 1
+        if U8.unpack(await client.command(_ENABLED, identity))[0] != 1:
+            return None
     except CommandRejected as err:
-        if err.unsupported:
-            return True  # Earlier systematic firmware has no disabled mission state.
         if err.result == ResponseResult.NOT_AVAILABLE:
-            return False
-        raise
+            return None
+        if not err.unsupported:
+            raise
+        # Earlier firmware has no disabled mission state.
+    return _MOWING_PATTERNS[mission_type]
 
 
 async def async_confirm_schedulable_area(

@@ -39,6 +39,10 @@ const COPY = {
     scheduleDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     mowingSettings: "Mowing settings", mowingSetting: "Setting", mowingValue: "Value",
     mowUntilComplete: "Mow area until complete", mowingRequested: "Mowing requested for this area.",
+    mowSecondary: "Mow secondary area", startSecondary: "Start mowing",
+    noTransport: "No transport path to this area",
+    moveToSecondary: "Place the mower inside this area before starting. Return it to the charging station when mowing ends.",
+    secondaryUntilBattery: "The mower will cut until the battery runs low.",
     mowingEmpty: "This work area has no adjustable mowing settings.", useMowerSetting: "Use mower setting for",
     off: "Off", on: "On", level: "level 1–9",
     mowingLabels: {
@@ -96,6 +100,10 @@ const COPY = {
     scheduleDays: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
     mowingSettings: "Ajustes de corte", mowingSetting: "Ajuste", mowingValue: "Valor",
     mowUntilComplete: "Segar el área hasta completarla", mowingRequested: "Se ha solicitado el corte de esta área.",
+    mowSecondary: "Segar área secundaria", startSecondary: "Empezar a segar",
+    noTransport: "El área no tiene camino de transporte",
+    moveToSecondary: "Coloca el cortacésped dentro del área antes de empezar. Llévalo de vuelta a la estación de carga cuando termine.",
+    secondaryUntilBattery: "El cortacésped segará hasta que quede poca batería.",
     mowingEmpty: "Esta área no tiene ajustes de corte editables.", useMowerSetting: "Usar el ajuste general para",
     off: "Desactivado", on: "Activado", level: "nivel 1–9",
     mowingLabels: {
@@ -404,6 +412,15 @@ class AutomowerMaps extends HTMLElement {
             <p id="mowing-result" role="status" aria-live="polite" hidden></p>
           </form>
         </dialog>
+        <dialog id="secondary-dialog" aria-labelledby="secondary-title" aria-describedby="secondary-detail">
+          <h2 id="secondary-title" data-text="noTransport"></h2>
+          <p id="secondary-detail" data-text="moveToSecondary"></p>
+          <p id="secondary-battery" data-text="secondaryUntilBattery" hidden></p>
+          <form method="dialog" class="actions">
+            <button value="cancel" data-text="cancel" autofocus></button>
+            <button value="start" class="primary" data-text="startSecondary"></button>
+          </form>
+        </dialog>
         <dialog id="schedule-dialog" aria-labelledby="schedule-title">
           <form id="schedule-form">
             <h2 id="schedule-title"></h2>
@@ -480,7 +497,22 @@ class AutomowerMaps extends HTMLElement {
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
-    ui["mow-until-complete"].addEventListener("click", () => this._mowUntilComplete());
+    ui["mow-until-complete"].addEventListener("click", () => {
+      if (this.busy) return;
+      const pattern = this.mowingSnapshot.secondary_mowing;
+      if (!pattern) {
+        this._startMappedMowing(false);
+        return;
+      }
+      ui["secondary-battery"].hidden = pattern !== "random";
+      ui["secondary-dialog"].returnValue = "cancel";
+      ui["secondary-dialog"].showModal();
+    });
+    ui["secondary-dialog"].addEventListener("close", () => {
+      if (ui["secondary-dialog"].returnValue === "start" && ui["mowing-dialog"].open) {
+        this._startMappedMowing(true);
+      }
+    });
     ui["mowing-dialog"].addEventListener("cancel", event => {
       if (this.busy) event.preventDefault();
     });
@@ -1200,7 +1232,10 @@ class AutomowerMaps extends HTMLElement {
     ui["mowing-empty"].hidden = Boolean(keys.length);
     ui["mowing-fields"].hidden = !keys.length;
     ui["mowing-save"].hidden = !keys.length;
-    ui["mow-until-complete"].hidden = !snapshot.can_mow_until_complete;
+    const start = ui["mow-until-complete"];
+    start.hidden = !snapshot.can_mow_until_complete && !snapshot.secondary_mowing;
+    start.textContent = snapshot.secondary_mowing === "random"
+      ? this.copy.mowSecondary : this.copy.mowUntilComplete;
     ui["mowing-setting"].replaceChildren(...keys.map(key => labeledOption(key, this._mowingLabel(key))));
     if (keys.includes(previousKey)) ui["mowing-setting"].value = previousKey;
     if (keys.length) this._renderMowingValue();
@@ -1283,7 +1318,7 @@ class AutomowerMaps extends HTMLElement {
     }
   }
 
-  async _mowUntilComplete() {
+  async _startMappedMowing(secondary) {
     if (this.busy || this.ui["mow-until-complete"].hidden) return;
     const ui = this.ui;
     const note = ui["mowing-result"];
@@ -1292,9 +1327,10 @@ class AutomowerMaps extends HTMLElement {
     note.hidden = true;
     for (const control of controls) control.disabled = true;
     try {
-      await this._action("mow_work_area_until_complete", {
+      await this._action(secondary ? "mow_secondary_area" : "mow_work_area_until_complete", {
         mission_id: this.mowingSnapshot.mission_id,
         map_context: this.mowingTarget,
+        ...(secondary ? { expected_pattern: this.mowingSnapshot.secondary_mowing } : {}),
       }, false);
       note.textContent = this.copy.mowingRequested;
       note.dataset.error = "false";

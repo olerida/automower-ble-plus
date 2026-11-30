@@ -179,6 +179,7 @@ from .map_features import (
     add_map_feature,
     describe_map_features,
     has_parking_destination,
+    has_transport_to_work_area,
     reconnect_docking_paths,
     remove_map_feature,
     update_map_feature_settings,
@@ -293,7 +294,6 @@ from .wire import Command, Event
 from .wire_test import WireTest, WireTestPhase, WireTestRoute
 from .work_areas import (
     area_mowing_options,
-    async_can_mow_work_area_until_complete,
     async_confirm_linked_area,
     async_confirm_schedulable_area,
     async_create_work_area,
@@ -307,6 +307,7 @@ from .work_areas import (
     async_reset_work_area_progress,
     async_set_area_mowing_setting,
     async_update_work_area,
+    async_work_area_start_pattern,
     async_work_areas_available,
 )
 
@@ -2775,15 +2776,23 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         area_type = Command(5604, 13)
         U8.unpack(await self.client.command(area_type, U32.pack(mission_id)))
 
-    async def async_mow_work_area_until_complete(
-        self, mission_id: int, map_context: dict | None
+    async def async_start_work_area(
+        self,
+        mission_id: int,
+        map_context: dict | None,
+        *,
+        secondary: bool = False,
+        expected_pattern: str | None = None,
     ) -> None:
-        """Ask the mower to finish a systematic area using its own progress."""
+        """Start a systematic pass or a confirmed secondary area without a timer."""
+        kind = MapKind(map_context["map_type"]) if map_context else MapKind.SITE
+        if secondary and (map_context is None or kind is not MapKind.SITE):
+            raise HomeAssistantError("Select a secondary area on the installation map")
         context = (
             self._async_map_revision(
                 map_context["expected_checksum"],
                 map_context.get("expected_installation_id"),
-                kind=MapKind(map_context["map_type"]),
+                kind=kind,
             )
             if map_context is not None
             else self._operation_lock
@@ -2805,20 +2814,40 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     if map_context is not None
                     else await async_active_installation_id(self.client)
                 )
-                if not await async_can_mow_work_area_until_complete(
-                    self.client, mission_id
-                ):
+                pattern = await async_work_area_start_pattern(
+                    self.client, mission_id, allow_random=secondary
+                )
+                if pattern is None:
                     raise ValueError(
-                        "Select an enabled work area with systematic mowing"
+                        "Select an enabled secondary mowing area"
+                        if secondary
+                        else "Select an enabled work area with systematic mowing"
                     )
+                if expected_pattern is not None and pattern != expected_pattern:
+                    raise ValueError("The mowing pattern changed. Read the area again")
                 if map_context is not None:
                     feature_id = map_context["feature_id"]
                     await self.hass.async_add_executor_job(
                         validate_mowing_polygon, map_svg, feature_id
                     )
                     await async_confirm_linked_area(self.client, mission_id, feature_id)
+                    if (
+                        secondary
+                        and await self.hass.async_add_executor_job(
+                            has_transport_to_work_area, map_svg, feature_id
+                        )
+                        is not False
+                    ):
+                        raise ValueError(
+                            "The installation map does not show a secondary work area"
+                        )
                 await self._async_confirm_map_installation(installation)
-                await self._async_mow_for(0, mission_id)
+                mode = (
+                    ModeOfOperation.MANUAL
+                    if pattern == "random"
+                    else ModeOfOperation.AUTO
+                )
+                await self._async_mow_for(0, mission_id, mode=mode)
             except (
                 CommandRejected,
                 MowerConnectionError,
@@ -2933,7 +2962,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         """Read or change a single setting of a verified mapped work area."""
         async with self._async_map_revision(
             expected_checksum, expected_installation_id, kind=kind
-        ):
+        ) as svg:
             linked = await async_get_linked_work_areas(
                 self.client, feature_id, require_available=True
             )
@@ -2968,10 +2997,22 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             result = await async_get_area_mowing_settings(
                 self.client, mission_id, height_max, pattern_presets=pattern_presets
             )
-            if result["settings"].get("mowing_pattern") == "systematic" and (
-                await async_can_mow_work_area_until_complete(self.client, mission_id)
-            ):
-                result["can_mow_until_complete"] = True
+            pattern = result["settings"].get("mowing_pattern")
+            if pattern in {"random", "systematic"}:
+                secondary = (
+                    kind is MapKind.SITE
+                    and await self.hass.async_add_executor_job(
+                        has_transport_to_work_area, svg, feature_id
+                    )
+                    is False
+                )
+                start_pattern = await async_work_area_start_pattern(
+                    self.client, mission_id, allow_random=secondary
+                )
+                if start_pattern == "systematic":
+                    result["can_mow_until_complete"] = True
+                if start_pattern is not None and secondary:
+                    result["secondary_mowing"] = start_pattern
             await confirm()
             return {
                 **result,

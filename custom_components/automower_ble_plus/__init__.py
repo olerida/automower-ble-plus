@@ -133,6 +133,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         "mow_secondary_area": {
             vol.Optional("minutes"): duration,
             vol.Optional("mission_id"): _bounded_integer(0, 0xFFFFFFFF),
+            vol.Optional("map_context"): vol.Schema(selected_feature),
+            vol.Optional("expected_pattern"): vol.In(("random", "systematic")),
         },
         "get_schedule": {},
         "replace_schedule": {vol.Required("intervals"): [interval_schema]},

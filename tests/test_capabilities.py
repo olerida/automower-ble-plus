@@ -4309,6 +4309,102 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             assert client.calls.count(completion_override) == 1
             assert poi_commands == [(Command(4586, 4), b"")]
             poi_commands.clear()
+            site_before_secondary = maps[100]
+            secondary_site = site_before_secondary.replace(
+                b"</svg>",
+                b'<polyline id="station" stroke="yellow" points="5000,5000 4000,4000"/>'
+                b'<polyline id="entry" stroke="blue" display="none" points="4000,4000 200,200"/>'
+                b'<polyline id="maintenance" stroke="cyan" points="4000,4000 3000,4000"/></svg>',
+            )
+            maps[100] = secondary_site
+            mapped_secondary = {
+                **request_drop,
+                "expected_checksum": md5(
+                    secondary_site, usedforsecurity=False
+                ).hexdigest(),
+            }
+            secondary_request = {
+                **completion_request,
+                "map_context": mapped_secondary,
+                "expected_pattern": "random",
+            }
+            client.values[mission_type] = b"\x01"
+            assert (await map_action("get_map_work_area_mowing", **mapped_secondary))[
+                "secondary_mowing"
+            ] == "random"
+            with pytest.raises(
+                HomeAssistantError, match="requires the work area ID and no duration"
+            ):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_secondary_area",
+                    {**secondary_request, "minutes": 30},
+                    blocking=True,
+                )
+            with pytest.raises(HomeAssistantError, match="mowing pattern changed"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_secondary_area",
+                    {**secondary_request, "expected_pattern": "systematic"},
+                    blocking=True,
+                )
+            maps[100] = secondary_site.replace(
+                b'id="entry" stroke="blue" display="none"', b'id="entry" stroke="blue"'
+            )
+            connected_context = {
+                **mapped_secondary,
+                "expected_checksum": md5(maps[100], usedforsecurity=False).hexdigest(),
+            }
+            assert "secondary_mowing" not in await map_action(
+                "get_map_work_area_mowing", **connected_context
+            )
+            with pytest.raises(HomeAssistantError, match="active map changed"):
+                await hass.services.async_call(
+                    DOMAIN, "mow_secondary_area", secondary_request, blocking=True
+                )
+            with pytest.raises(
+                HomeAssistantError, match="does not show a secondary work area"
+            ):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_secondary_area",
+                    {**secondary_request, "map_context": connected_context},
+                    blocking=True,
+                )
+            assert not poi_commands
+            assert client.calls.count(completion_override) == 1
+            maps[100] = secondary_site
+            start_mode = Command(4586, 0)
+            read_mode = (Command(4586, 1), b"")
+            auto_mode = (start_mode, b"\x00")
+            manual_mode = (start_mode, b"\x01")
+            client.values[read_mode] = b"\x00"
+            client.values[manual_mode] = b""
+            client.values[auto_mode] = b""
+            await hass.services.async_call(
+                DOMAIN, "mow_secondary_area", secondary_request, blocking=True
+            )
+            assert client.calls.count(manual_mode) == 1
+            assert client.calls.count(completion_override) == 2
+            assert poi_commands == [(Command(4586, 4), b"")]
+            poi_commands.clear()
+            client.values[mission_type] = b"\x02"
+            client.values[read_mode] = b"\x01"
+            assert (await map_action("get_map_work_area_mowing", **mapped_secondary))[
+                "secondary_mowing"
+            ] == "systematic"
+            await hass.services.async_call(
+                DOMAIN,
+                "mow_secondary_area",
+                {**secondary_request, "expected_pattern": "systematic"},
+                blocking=True,
+            )
+            assert client.calls.count(auto_mode) == 1
+            assert client.calls.count(completion_override) == 3
+            assert poi_commands == [(Command(4586, 4), b"")]
+            poi_commands.clear()
+            client.values[read_mode] = b"\x00"
+            maps[100] = site_before_secondary
             task_key = (Command(4690, 5), U32.pack(0))
             general = client.values[task_key]
             client.values[task_key] = ScheduleTask.from_action(
