@@ -51,6 +51,11 @@ _PIN = re.compile(r"[0-9]{4}")
 _CHANGELOG_URL = "https://github.com/olerida/automower-ble-plus/blob/main/CHANGELOG.md"
 _RELEASE_NOTES_PATH = Path(__file__).with_name("release_notes.md")
 _MESSAGE_PAGE_SIZE = 10
+_MOWER_OPERATION_TIMES = {
+    "mow_for": ("180", "360", "720", "1440"),
+    "park_for": ("30", "180", "1440"),
+    "mow_secondary_area": ("30", "90", "until_battery_low"),
+}
 
 
 def _read_release_highlights() -> str:
@@ -230,6 +235,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         options = [
             step
             for step, supported in (
+                ("mower_operation", coordinator.mower_operations),
                 ("wifi", coordinator.can_configure_wifi),
                 ("lawn_coverage", coordinator.can_edit_lawn_coverage),
                 ("exit_angles", coordinator.can_edit_exit_angles),
@@ -256,6 +262,75 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             return self.async_show_menu(step_id="init", menu_options=options)
         step = options[0] if options else "reset"
         return await getattr(self, f"async_step_{step}")()
+
+    async def async_step_mower_operation(self, user_input=None) -> ConfigFlowResult:
+        """Request mowing, parking or resuming the schedule from Home Assistant."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="mower_unavailable")
+        coordinator = entry.runtime_data
+        operations = coordinator.mower_operations
+        if not operations:
+            return self.async_abort(reason="mower_operation_unavailable")
+
+        errors = {}
+        if user_input is not None:
+            operation = user_input["operation"]
+            if operation not in operations:
+                errors["base"] = "mower_operation_changed"
+            elif operation == "mow_secondary_area" and not user_input.get(
+                "mower_in_area"
+            ):
+                errors["mower_in_area"] = "mower_operation_place_secondary"
+            else:
+                duration = user_input.get(f"{operation}_duration")
+                seconds = (
+                    int(duration) * 60 if duration and duration.isdigit() else None
+                )
+                try:
+                    await coordinator.async_mower_action(
+                        operation, seconds, require_available=True
+                    )
+                except HomeAssistantError:
+                    errors["base"] = "mower_operation_failed"
+                else:
+                    return self.async_abort(reason="mower_operation_requested")
+        fields = {
+            vol.Required("operation"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(operations), translation_key="mower_operation"
+                )
+            )
+        }
+        for operation, times in _MOWER_OPERATION_TIMES.items():
+            if operation in operations:
+                fields[
+                    Required(
+                        f"{operation}_duration",
+                        default=times[0],
+                        visible={"field": "operation", "value": operation},
+                    )
+                ] = selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(times), translation_key="mower_operation_duration"
+                    )
+                )
+        if "mow_secondary_area" in operations:
+            fields[
+                Required(
+                    "mower_in_area",
+                    default=False,
+                    visible={"field": "operation", "value": "mow_secondary_area"},
+                )
+            ] = selector.BooleanSelector()
+        return self.async_show_form(
+            step_id="mower_operation",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), user_input
+            ),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
 
     async def async_step_message_history(self, user_input=None) -> ConfigFlowResult:
         """Show the mower's stored messages without writing to the mower."""

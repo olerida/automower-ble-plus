@@ -12,7 +12,7 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 | --- | --- | --- |
 | Battery and charging | 4106 | Readings available |
 | Activity, status, pause and start | 4586 | Includes manual start in the secondary area |
-| Next start, restrictions and schedule overrides | 4658 | Named restrictions, one-off actions, override status, duration and area when reported, and BLE event updates |
+| Next start, restrictions and schedule overrides | 4658 | Mowing and parking menu, named restrictions, one-off actions, override status, duration and area when reported, and BLE event updates |
 | Weekly schedule | 4690 | Read and edit in Home Assistant Calendar and through actions. Writes use a transaction with readback |
 | Schedule clock | 4690, 6746 | Manual local date and time, synchronization button, automatic correction and Bluetooth clock updates according to device capabilities |
 | Identification and firmware version | 4698 | Model, serial number and firmware version. Read and write the name stored on the mower |
@@ -56,6 +56,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 | Point-of-interest parking | 4586, 5578 | Button available when the active map has an enabled path and the firmware declares POI mode |
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
+
+The APK's one-off menus offer 3, 6, 12 and 24 hours for mowing, and 30 minutes, 3 hours and 24 hours for parking. The secondary-area menu offers 30 minutes, 90 minutes and mowing until the battery runs low (`ev_b0f352d9eaefd164662f3843caece274defdc741dee2a0ae7075a4eadee29e60`, `ev_72113a2249e6faf15e1f9c3821888c0d5d674d46f960b0a98ff2df7bc0b473e4`, `ev_539652fc02f765b10bc030cf31116a72f4240e5aa1e2c03a904265575cd9e3f5`). All 166 TIF profiles declare the global Planner overrides and the three relevant mower modes. The Home Assistant menu requires a valid live override and operation mode reading. Before parking until the next start, it checks that at least one schedule interval still exists. The wired secondary area action selects manual mode and restores the previous mode after a rejected override when it can still reach the mower. [Husqvarna operating modes](https://www-static-nw.husqvarna.com/hbd/tdrdownload/v2/pub000004636/doc000018747/OM/ipMm82Ta76DqU9IfbFEsNaJhpo4?httproute=True)
 
 Automower Connect reads the mower's message count, then requests records by zero-based index using `Messages.GetMessage` (4730:1). It displays the stored sequence, skips records with code zero and renders the recorded local time (`ev_34c10108d195b9b0740dccef8ef1c9e09d3b4a501db69a455f6650251211c126`, `ev_2502f981fdab1e2e7ad98fa004f25972c3a15d50d24b1df81499aee5feca466a`, `ev_dae817167ebabeb1f84b0e77471cebbfc5e057e1b1fe8dd11acc588c7f3676ff`, `ev_69d83be62d7c534764b4f504aa03870e62d51919ab6cf0d748414d1605cc9959`). The 420's 31.7 profile returns time, code and severity. Other profiles can append coordinates. Home Assistant opens the history viewer after reading the message count, shows ten records at a time and returns to the beginning if the count or first record changes during navigation. [Husqvarna message history guide](https://www.husqvarna.com/us/support/articles/viewing-the-message-history-of-your-automower-robotic-lawn-mower-ka-01601/)
 

@@ -44,6 +44,7 @@
       "init": {
         "title": "Mantenimiento del cortacésped",
         "menu_options": {
+          "mower_operation": "Corte y aparcado",
           "wifi": "Redes Wi-Fi",
           "reset": "Restablecer ajustes",
           "change_pin": "Cambiar el PIN",
@@ -57,6 +58,20 @@
           "setup_epos_origin": "Configurar origen EPOS de Husqvarna Cloud",
           "change_epos_boundary": "Cambiar tipo de perímetro",
           "station_pairing": "Emparejar base de carga"
+        }
+      },
+      "mower_operation": {
+        "title": "Corte y aparcado",
+        "description": "Elige qué quieres que haga {name}. El cortacésped retoma su horario semanal cuando termina el corte o el aparcado temporizado.",
+        "data": {
+          "operation": "Operación",
+          "mow_for_duration": "Tiempo de corte",
+          "park_for_duration": "Tiempo de aparcado",
+          "mow_secondary_area_duration": "Tiempo de corte en el área secundaria",
+          "mower_in_area": "El cortacésped está dentro del área secundaria"
+        },
+        "data_description": {
+          "mower_in_area": "Coloca el cortacésped dentro del área secundaria antes de empezar. Llévalo de vuelta a la estación de carga cuando termine."
         }
       },
       "message_history": {
@@ -273,6 +288,9 @@
       "station_scan_waiting": "Buscando bases de carga por Bluetooth."
     },
     "error": {
+      "mower_operation_place_secondary": "Confirma que el cortacésped está dentro del área secundaria.",
+      "mower_operation_changed": "Las operaciones disponibles han cambiado. Elige una operación de nuevo.",
+      "mower_operation_failed": "Home Assistant no pudo confirmar la orden. Comprueba el estado del cortacésped antes de volver a intentarlo.",
       "message_history_updated": "El historial ha cambiado. Se muestra la primera página.",
       "station_search_changed": "Los ajustes de búsqueda o la instalación activa han cambiado. Revisa los valores actualizados antes de guardar.",
       "station_search_invalid": "Introduce los retardos en minutos enteros dentro del intervalo indicado.",
@@ -302,6 +320,8 @@
       "invalid_station_serial": "Introduce los dígitos del número de serie que figura en la etiqueta de la base."
     },
     "abort": {
+      "mower_operation_requested": "El cortacésped aceptó la orden.",
+      "mower_operation_unavailable": "Los controles de corte y aparcado no están disponibles en este momento.",
       "message_history_empty": "El cortacésped no tiene avisos guardados.",
       "message_history_unavailable": "El cortacésped no ha indicado que se pueda leer su historial de avisos.",
       "station_search_unavailable": "Los ajustes de búsqueda de la estación de carga no están disponibles en este momento.",
@@ -1882,6 +1902,27 @@
     }
   },
   "selector": {
+    "mower_operation": {
+      "options": {
+          "resume_schedule": "Reanudar horario",
+          "mow_for": "Segar durante un tiempo",
+          "park_for": "Aparcar durante un tiempo",
+          "park_until_next_start": "Aparcar hasta el próximo inicio programado",
+          "park_indefinitely": "Aparcar hasta nuevo aviso",
+          "mow_secondary_area": "Segar el área secundaria"
+      }
+    },
+    "mower_operation_duration": {
+      "options": {
+          "30": "30 minutos",
+          "90": "90 minutos",
+          "180": "3 horas",
+          "360": "6 horas",
+          "720": "12 horas",
+          "1440": "24 horas",
+          "until_battery_low": "Hasta que quede poca batería"
+      }
+    },
     "message_history_navigation": {
       "options": {
         "refresh": "Actualizar desde la primera página",

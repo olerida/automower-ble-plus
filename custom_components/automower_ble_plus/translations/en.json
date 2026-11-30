@@ -44,6 +44,7 @@
       "init": {
         "title": "Mower maintenance",
         "menu_options": {
+          "mower_operation": "Mowing and parking",
           "wifi": "Wi-Fi networks",
           "reset": "Reset user settings",
           "change_pin": "Change PIN",
@@ -57,6 +58,20 @@
           "setup_epos_origin": "Set up Husqvarna Cloud EPOS origin",
           "change_epos_boundary": "Change perimeter type",
           "station_pairing": "Pair charging station"
+        }
+      },
+      "mower_operation": {
+        "title": "Mowing and parking",
+        "description": "Choose what you want {name} to do. The mower resumes its weekly schedule when a timed mowing or parking override ends.",
+        "data": {
+          "operation": "Operation",
+          "mow_for_duration": "Mow for",
+          "park_for_duration": "Park for",
+          "mow_secondary_area_duration": "Mow the secondary area for",
+          "mower_in_area": "The mower is inside the secondary area"
+        },
+        "data_description": {
+          "mower_in_area": "Place the mower inside the secondary area before starting. Return it to the charging station when mowing ends."
         }
       },
       "message_history": {
@@ -273,6 +288,9 @@
       "station_scan_waiting": "Looking for charging stations over Bluetooth."
     },
     "error": {
+      "mower_operation_place_secondary": "Confirm that the mower is inside the secondary area.",
+      "mower_operation_changed": "The available operations changed. Select an operation again.",
+      "mower_operation_failed": "Home Assistant could not confirm the command. Check the mower's status before trying again.",
       "message_history_updated": "A new message changed the history. The first page is shown.",
       "station_search_changed": "The search settings or active installation changed. Review the updated settings before saving.",
       "station_search_invalid": "Enter delays in whole minutes within the displayed range.",
@@ -302,6 +320,8 @@
       "invalid_station_serial": "Enter the digits from the charging station's serial number label."
     },
     "abort": {
+      "mower_operation_requested": "The mower accepted the command.",
+      "mower_operation_unavailable": "Mowing and parking controls are currently unavailable.",
       "message_history_empty": "The mower has no stored messages.",
       "message_history_unavailable": "The mower has not reported a readable message history.",
       "station_search_unavailable": "Charging station search settings are currently unavailable.",
@@ -1882,6 +1902,27 @@
     }
   },
   "selector": {
+    "mower_operation": {
+      "options": {
+          "resume_schedule": "Resume schedule",
+          "mow_for": "Mow for a set time",
+          "park_for": "Park for a set time",
+          "park_until_next_start": "Park until next scheduled start",
+          "park_indefinitely": "Park until further notice",
+          "mow_secondary_area": "Mow the secondary area"
+      }
+    },
+    "mower_operation_duration": {
+      "options": {
+          "30": "30 minutes",
+          "90": "90 minutes",
+          "180": "3 hours",
+          "360": "6 hours",
+          "720": "12 hours",
+          "1440": "24 hours",
+          "until_battery_low": "Until the battery runs low"
+      }
+    },
     "message_history_navigation": {
       "options": {
         "refresh": "Refresh from the first page",

@@ -504,6 +504,24 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         return "message_history_count" in (self.data or {})
 
     @property
+    def mower_operations(self) -> tuple[str, ...]:
+        """List the Planner controls available for this installation."""
+        data = self.data or {}
+        if (
+            "planner_override" not in data
+            or data.get("operation_mode") not in ModeOfOperation
+        ):
+            return ()
+        operations = ("resume_schedule", "mow_for", "park_for")
+        schedule = data.get("weekly_schedule")
+        if isinstance(schedule, WeeklySchedule) and schedule.tasks:
+            operations += ("park_until_next_start",)
+        operations += ("park_indefinitely",)
+        if data.get("epos_enabled") != 1:
+            operations += ("mow_secondary_area",)
+        return operations
+
+    @property
     def _starting_point_indexes(self) -> tuple[int, ...]:
         return tuple(
             setting.index
@@ -2594,16 +2612,19 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             if not confirmed:
                 raise
 
-    async def _async_apply_auto_override(
-        self, command: Command, payload: bytes = b""
+    async def _async_apply_override(
+        self,
+        command: Command,
+        payload: bytes,
+        mode: ModeOfOperation = ModeOfOperation.AUTO,
     ) -> None:
         previous = ModeOfOperation(await self._read(READINGS["operation_mode"]))
         try:
-            if previous != ModeOfOperation.AUTO:
-                await self.client.command(_SET_MODE, U8.pack(ModeOfOperation.AUTO))
+            if previous != mode or mode == ModeOfOperation.MANUAL:
+                await self.client.command(_SET_MODE, U8.pack(mode))
             await self.client.command(command, payload)
         except CommandRejected, MowerConnectionError:
-            if previous != ModeOfOperation.AUTO and self.client.is_connected():
+            if previous != mode and self.client.is_connected():
                 with suppress(CommandRejected, MowerConnectionError):
                     await self.client.command(_SET_MODE, U8.pack(previous))
             raise
@@ -2614,7 +2635,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         if override is None:
             await self.client.command(_SET_MODE, U8.pack(ModeOfOperation.HOME))
         else:
-            await self._async_apply_auto_override(override, payload)
+            await self._async_apply_override(override, payload)
         await self._async_start("park")
 
     async def _async_mow_for(
@@ -2628,19 +2649,27 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         payload = U32.pack(duration)
         if mission_id is not None:
             payload += U32.pack(mission_id)
-        if mode == ModeOfOperation.AUTO:
-            await self._async_apply_auto_override(command, payload)
-        else:
-            await self.client.command(_SET_MODE, U8.pack(mode))
-            await self.client.command(command, payload)
+        await self._async_apply_override(command, payload, mode)
         await self._async_start()
 
     async def async_mower_action(
-        self, action: str, duration: int | None = None, *, mission_id: int | None = None
+        self,
+        action: str,
+        duration: int | None = None,
+        *,
+        mission_id: int | None = None,
+        require_available: bool = False,
     ) -> None:
         """Run a named mowing action and publish the next reported state."""
         async with self._operation_lock:
             try:
+                if require_available and (
+                    action not in self.mower_operations
+                    or self.appdrive_active
+                    or self.docking_installation_active
+                    or self.wire_test_active
+                ):
+                    raise ValueError("This mower operation is not currently available")
                 if self._appdrive_control is not None:
                     if action != "pause":
                         raise ValueError("Release the appDrive control first")
@@ -2652,8 +2681,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         await self._async_start()
                     else:
                         await self._async_mow_for(10800)
-                elif action == "park":
+                elif action in ("park", "park_until_next_start"):
                     count = U32.unpack(await self.client.command(_GET_TASK_COUNT))[0]
+                    if not count and action == "park_until_next_start":
+                        raise ValueError("The mower has no scheduled mowing intervals")
                     await self._async_park(_PARK_UNTIL_NEXT_START if count else None)
                 elif action == "pause":
                     await self.client.command(_PAUSE)
@@ -2670,7 +2701,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 elif action == "recenter_geofence":
                     await async_recenter_geofence(self.client, self._pin_payload())
                 elif action == "mow_secondary_area":
-                    ModeOfOperation(await self._read(READINGS["operation_mode"]))
+                    if require_available and await async_epos_enabled(self.client):
+                        raise ValueError("Select the secondary area in Automower Maps")
                     if mission_id is not None:
                         if duration is None:
                             raise ValueError(

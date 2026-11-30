@@ -308,6 +308,149 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
 
 
 @pytest.mark.asyncio
+async def test_native_mower_operation_menu_uses_app_presets(tmp_path, monkeypatch):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    entry = _entry()
+    client = FakeAutomower420()
+    count = (Command(4690, 4), b"")
+    epos_enabled = (Command(6170, 2), b"")
+    read_mode = (Command(4586, 1), b"")
+    set_mode = Command(4586, 0)
+    start = Command(4586, 4)
+    client.values.update(
+        {
+            (Command(4658, 2), b""): pack("<BII", 0, 0, 0),
+            count: U32.pack(1),
+            (Command(4690, 5), U32.pack(0)): ScheduleTask.from_action(
+                time(8), 30, ["mon"]
+            ).encode()[1],
+            (Command(4690, 14), b""): U32.pack(5),
+            (Command(4690, 15), b""): U32.pack(5),
+        }
+    )
+    commands = []
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if operation == set_mode:
+            client.values[read_mode] = payload
+        if operation in (set_mode, start) or (
+            operation.family == 4658 and operation.operation in (3, 4, 5, 6)
+        ):
+            commands.append((operation, payload))
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            coordinator = entry.runtime_data
+            await coordinator.async_refresh_optional()
+            options = hass.config_entries.options
+
+            async def open_operation_menu():
+                menu = await options.async_init(entry.entry_id)
+                assert "mower_operation" in menu["menu_options"]
+                return await options.async_configure(
+                    menu["flow_id"], {"next_step_id": "mower_operation"}
+                )
+
+            form = await open_operation_menu()
+            fields = {
+                field.schema: control.config
+                for field, control in form["data_schema"].schema.items()
+            }
+            assert fields["mow_for_duration"]["options"] == [
+                "180",
+                "360",
+                "720",
+                "1440",
+            ]
+            assert fields["park_for_duration"]["options"] == ["30", "180", "1440"]
+            assert fields["mow_secondary_area_duration"]["options"] == [
+                "30",
+                "90",
+                "until_battery_low",
+            ]
+            assert not commands
+            for selected, duration, mode, override, payload in (
+                ("mow_for", "720", 0, 3, U32.pack(43200)),
+                ("park_for", "30", 0, 4, U32.pack(1800)),
+                ("park_until_next_start", None, 0, 5, b""),
+                ("park_indefinitely", None, 2, None, b""),
+                ("resume_schedule", None, 0, 6, b""),
+                ("mow_secondary_area", "90", 1, 3, U32.pack(5400)),
+                ("mow_secondary_area", "until_battery_low", 1, 3, U32.pack(0)),
+            ):
+                form = await open_operation_menu()
+                flow_id = form["flow_id"]
+                user_input = {"operation": selected}
+                if duration is not None:
+                    user_input[f"{selected}_duration"] = duration
+                if selected == "mow_secondary_area":
+                    result = await options.async_configure(flow_id, user_input)
+                    assert result["errors"] == {
+                        "mower_in_area": "mower_operation_place_secondary"
+                    }
+                    assert not commands
+                    user_input["mower_in_area"] = True
+                client.values[read_mode] = b"\x02" if mode == 0 else b"\x00"
+                result = await options.async_configure(flow_id, user_input)
+                assert result["reason"] == "mower_operation_requested"
+                expected = [(set_mode, U8.pack(mode))]
+                if override is not None:
+                    expected.append((Command(4658, override), payload))
+                assert commands == [*expected, (start, b"")]
+                commands.clear()
+
+            form = await open_operation_menu()
+            client.values[count] = U32.pack(0)
+            stale = await options.async_configure(
+                form["flow_id"], {"operation": "park_until_next_start"}
+            )
+            assert stale["errors"] == {"base": "mower_operation_failed"}
+            assert not commands
+            form = await open_operation_menu()
+            client.values[epos_enabled] = b"\x01"
+            stale = await options.async_configure(
+                form["flow_id"],
+                {
+                    "operation": "mow_secondary_area",
+                    "mow_secondary_area_duration": "30",
+                    "mower_in_area": True,
+                },
+            )
+            assert stale["errors"] == {"base": "mower_operation_failed"}
+            assert not commands
+            coordinator.async_set_updated_data(
+                {**coordinator.data, "epos_enabled": 1, "weekly_schedule": None}
+            )
+            assert "mow_secondary_area" not in coordinator.mower_operations
+            assert "park_until_next_start" not in coordinator.mower_operations
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("origin", [0, 1, None])
 async def test_message_history_opens_from_home_assistant_options(
     tmp_path, monkeypatch, origin
@@ -6150,9 +6293,12 @@ async def test_mower_action_applies_mode_and_override_before_the_trigger(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["park_for", "mow_for"])
+@pytest.mark.parametrize(
+    ("action", "requested_mode"),
+    [("park_for", b"\0"), ("mow_for", b"\0"), ("mow_secondary_area", b"\x01")],
+)
 async def test_rejected_temporary_override_restores_the_previous_mower_mode(
-    tmp_path, monkeypatch, action
+    tmp_path, monkeypatch, action, requested_mode
 ):
     coordinator = MowerCoordinator(HomeAssistant(str(tmp_path)), _entry())
     client = coordinator.client = FakeAutomower420()
@@ -6177,7 +6323,7 @@ async def test_rejected_temporary_override_restores_the_previous_mower_mode(
         await coordinator.async_mower_action(action, 3600)
     assert client.calls == [
         (read_mode, b""),
-        (set_mode, b"\0"),
+        (set_mode, requested_mode),
         (planner, U32.pack(3600)),
         (set_mode, b"\x02"),
     ]
@@ -6245,7 +6391,7 @@ async def test_secondary_area_uses_the_apps_manual_start_sequence(
     mode = (Command(4586, 0), b"\x01")
     start = (Command(4586, 4), b"")
     encoded_duration = U32.pack(duration or 0)
-    verification = [(Command(4586, 1), b"")]
+    verification = []
     if mission_id is None:
         override = (Command(4658, 3), encoded_duration)
     else:
@@ -6253,6 +6399,7 @@ async def test_secondary_area_uses_the_apps_manual_start_sequence(
         client.values[area] = b"\x01"
         verification.append(area)
         override = (Command(4658, 9), encoded_duration + U32.pack(mission_id))
+    verification.append((Command(4586, 1), b""))
     for request in (mode, override, start):
         client.values[request] = b""
 

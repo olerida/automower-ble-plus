@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.67** · Start timed mowing, timed parking and secondary-area cuts from **Configure → Mowing and parking**.
 - **v0.66** · Read the mower's stored faults and notifications under **Configure → Mower messages**.
 - **v0.65** · Configure the charging station signal and wire return settings together on compatible wired mowers.
 - **v0.64** · Start mowing an EPOS secondary work area directly from the map after placing the mower inside the area.
@@ -59,6 +60,8 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 View mower status, start, pause, park, resume the schedule and send timed commands. Battery, statistics, ECO mode, Weather Timer, frost protection, cutting height, headlights, installation and other settings appear according to the mower's firmware. Detection begins after the first connection.
 
 Compatible mowers also expose spiral cutting and its intensity, along with any theft alarm sensors the mower reports. Set the operator PIN when adding the integration to edit theft protection settings.
+
+- **Configure → Mowing and parking** offers timed mowing for 3, 6, 12 or 24 hours and timed parking for 30 minutes, 3 hours or 24 hours. You can also park until the next scheduled start, park until further notice or resume the schedule. For a secondary area on a wired installation, place the mower inside the area and select 30 minutes, 90 minutes or until the battery runs low. [Husqvarna operating modes](https://www-static-nw.husqvarna.com/hbd/tdrdownload/v2/pub000004636/doc000018747/OM/ipMm82Ta76DqU9IfbFEsNaJhpo4?httproute=True)
 
 - **Headlight theme** shows the lighting modes defined for the mower's firmware when the mower confirms that headlights are available. [Husqvarna Automower 550 EPOS manual](https://www-static-nw.husqvarna.com/hbd/tdrdownload/v2/pub000091766/doc000227307/OM/vNo9syZrADzn-OFbfZTVWYbWTzk)
 - **Estimated distance travelled** uses operating time and the mower model's nominal speed. Operating time, charging cycles, collisions and blade usage can also update when the mower sends a Bluetooth notification. [Husqvarna statistics guide](https://www.husqvarna.com/uk/support/what-statistics-does-automower-connect-show-and-how-often-is-it-updated-ka-01474/)

@@ -1,5 +1,11 @@
 # Automower BLE Plus changelog
 
+## v0.67.0
+
+- Open **Configure → Mowing and parking** to mow or park for the durations offered in Automower Connect, park until the next scheduled start, or resume the weekly schedule.
+- On wired installations including the Automower 420, the menu also offers a secondary area cut for 30 or 90 minutes or until the battery runs low.
+- If the mower rejects a secondary area override, Home Assistant restores the previous operating mode when the Bluetooth connection is still available.
+
 ## v0.66.0
 
 - Open **Configure → Mower messages** to browse the mower's Bluetooth history, including messages that did not trigger a notification.
