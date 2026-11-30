@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.63** · Start a systematic work area from **Automower Maps** and let the mower finish it without setting a duration.
 - **v0.62** · Edit both departure sectors together on compatible boundary-wire installations, including the Automower 420.
 - **v0.61** · Parking and resuming the schedule follow the app's Bluetooth sequence, including when the mower is paused.
 - **v0.60** · Leave or enter the charging station from the map editor. Undo or redo changes to your waypoints.
@@ -83,6 +84,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - **Automower Maps** appears in the sidebar when a mower has compatible maps. Select a map and an item to edit it. Add points on the map, drag them or enter coordinates. If the mower reports its local position, you can capture a point directly from the mower. The panel shows the actions supported by each map and checks the map revision before saving.
 - While drawing or editing an installation map on a compatible mower, open **Drive to a waypoint**. With the mower undocked and paused, hold the appDrive joystick to steer, then release and select **Use mower position**. Home Assistant reads a fresh position from the active installation. [Husqvarna EPOS map setup](https://www.husqvarna.com/uk/support/set-up-and-manage-work-areas-stay-out-zones-and-transport-paths-with-epos-wire-free-technology-ka-70385/)
 - The same controls let you leave or enter the charging station when the mower permits it. The editor shows progress and provides a **Stop manoeuvre** button. Use **Undo point change** and **Redo point change** to revise the outline during the editing session.
+- Select an enabled systematic work area and choose **Mowing settings → Mow area until complete** to start a full pass. The mower uses its own progress to finish the area. Automations can call `mow_work_area_until_complete` with the mission ID from `get_work_areas`. [Husqvarna 535 AWD EPOS operator's manual](https://www.husqvarna.com/hbd/tdrdownload/v2/pub000094008/doc000251301/OM/NT7wDSaU1bossEm5V3ubs5EQCNw?httproute=True)
 - When drawing a new feature, choose **Resume later** to save the points and settings in your Home Assistant user account for three days. Return to the same mower and installation to resume or discard the draft. Resuming requires the same map revision. **Save** publishes the geometry to the mower over Bluetooth.
 - On AIM models, the device page shows map status, progress and the last update as reported by the firmware. With a completed map and compatible firmware, **Configure → Regenerate AIM map** starts a new mapping session over Bluetooth. The mower collects data when it next mows on its schedule. [Husqvarna AIM map update guide](https://us-support.husqvarna.com/en/automower/KA-70070)
 - **Active fault** shows common faults in English or Spanish. **Acknowledge fault** is available when the mower permits the current fault to be acknowledged. `get_message_history` returns a page of history with raw codes, severity and a message ID when available.

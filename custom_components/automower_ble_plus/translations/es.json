@@ -1199,6 +1199,20 @@
         }
       }
     },
+    "mow_work_area_until_complete": {
+      "name": "Segar el área hasta completarla",
+      "description": "Inicia un área activa con corte sistemático. El cortacésped determina cuándo termina.",
+      "fields": {
+        "mission_id": {
+          "name": "ID del área de trabajo",
+          "description": "Usa el ID de misión devuelto por Leer áreas de trabajo."
+        },
+        "map_context": {
+          "name": "Datos del mapa",
+          "description": "Tipo de mapa, ID del elemento, revisión esperada e ID de instalación esperado para verificar el área antes de empezar."
+        }
+      }
+    },
     "park_for": {
       "name": "Aparcar durante un intervalo",
       "description": "Envía el cortacésped a la estación durante el tiempo indicado.",

@@ -4239,6 +4239,76 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 "expected_checksum": created["checksum"],
                 "expected_installation_id": 7,
             }
+            mission = U32.pack(20)
+            mission_type = (Command(5604, 13), mission)
+            mission_enabled = (Command(5604, 31), mission)
+            completion_override = (Command(4658, 9), U32.pack(0) + mission)
+            client.values.update(
+                {
+                    mission_type: b"\x02",
+                    mission_enabled: b"\0",
+                    completion_override: b"",
+                }
+            )
+            completion_request = {
+                "entity_id": target["entity_id"],
+                "mission_id": 20,
+                "map_context": request_drop,
+            }
+            assert "can_mow_until_complete" not in await map_action(
+                "get_map_work_area_mowing", **request_drop
+            )
+            with pytest.raises(HomeAssistantError, match="enabled work area"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_work_area_until_complete",
+                    completion_request,
+                    blocking=True,
+                )
+            client.values[mission_enabled] = b"\x01"
+            client.values[mission_type] = b"\x01"
+            with pytest.raises(HomeAssistantError, match="systematic mowing"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_work_area_until_complete",
+                    completion_request,
+                    blocking=True,
+                )
+            client.values[mission_type] = b"\x02"
+            assert (await map_action("get_map_work_area_mowing", **request_drop))[
+                "can_mow_until_complete"
+            ]
+            with pytest.raises(HomeAssistantError, match="active map changed"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_work_area_until_complete",
+                    {
+                        **completion_request,
+                        "map_context": {**request_drop, "expected_checksum": "0" * 32},
+                    },
+                    blocking=True,
+                )
+            polygon = missions[20]["area"]
+            missions[20]["area"] = b"lawn\0"
+            with pytest.raises(HomeAssistantError, match="no longer matches"):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "mow_work_area_until_complete",
+                    completion_request,
+                    blocking=True,
+                )
+            missions[20]["area"] = polygon
+            assert completion_override not in client.calls
+            assert not poi_commands
+            await hass.services.async_call(
+                DOMAIN,
+                "mow_work_area_until_complete",
+                completion_request,
+                blocking=True,
+            )
+            assert client.calls.count(completion_override) == 1
+            assert poi_commands == [(Command(4586, 4), b"")]
+            poi_commands.clear()
             task_key = (Command(4690, 5), U32.pack(0))
             general = client.values[task_key]
             client.values[task_key] = ScheduleTask.from_action(

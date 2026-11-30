@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.63.0
+
+- Start a systematic work area and let the mower finish it at its own pace. In **Automower Maps**, select the area and open **Mowing settings → Mow area until complete**.
+- The map editor checks the selected area, its mowing mode and the active installation before starting it over Bluetooth.
+
 ## v0.62.0
 
 - Open **Configure → Exit angles** to edit both charging station departure sectors and their share of departures together on compatible boundary-wire installations, including the Automower 420.

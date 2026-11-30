@@ -20,6 +20,22 @@ mow_for:
           max: 4294967295
           step: 1
           mode: box
+mow_work_area_until_complete:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+  fields:
+    mission_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 4294967295
+          mode: box
+    map_context:
+      selector:
+        object:
 park_for:
   target:
     entity:

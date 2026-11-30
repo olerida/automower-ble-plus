@@ -80,6 +80,14 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Park outside the normal schedule for the requested duration."""
         await self.coordinator.async_mower_action("park_for", minutes * 60)
 
+    async def async_mow_work_area_until_complete(
+        self, mission_id: int, map_context: dict | None = None
+    ) -> None:
+        """Start the selected systematic area without a timed override."""
+        await self.coordinator.async_mow_work_area_until_complete(
+            mission_id, map_context
+        )
+
     async def async_mow_secondary_area(
         self, minutes: int | None = None, mission_id: int | None = None
     ) -> None:

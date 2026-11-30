@@ -329,6 +329,19 @@ async def async_read_map_kind(
     return result
 
 
+def validate_mowing_polygon(svg: str, area_id: str) -> None:
+    """Require a work area polygon with the selected ID."""
+    _, root = parse_map_svg(svg)
+    if not any(
+        shape.tag.removeprefix(SVG_NAMESPACE) == "polygon"
+        and shape.get("id") == area_id
+        and shape.get("fill", "").lower() == "green"
+        and shape.get("rewildingzone", "").lower() != "true"
+        for shape in root
+    ):
+        raise ValueError("The active map does not contain the selected mowing polygon")
+
+
 async def async_verify_mowing_area(
     client: AutomowerClient,
     area_id: str,
@@ -351,15 +364,7 @@ async def async_verify_mowing_area(
         raise ValueError(
             "The active map changed. Read it again before creating an area"
         )
-    _, root = await asyncio.to_thread(parse_map_svg, current["svg"])
-    if not any(
-        shape.tag.removeprefix(SVG_NAMESPACE) == "polygon"
-        and shape.get("id") == area_id
-        and shape.get("fill", "").lower() == "green"
-        and shape.get("rewildingzone", "").lower() != "true"
-        for shape in root
-    ):
-        raise ValueError("The active map does not contain the selected mowing polygon")
+    await asyncio.to_thread(validate_mowing_polygon, current["svg"], area_id)
     if kind is MapKind.ZONES:
         final = (await async_read_map_kind(client, kind)).get("checksum")
     else:

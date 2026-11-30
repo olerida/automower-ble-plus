@@ -236,6 +236,37 @@ async def async_confirm_linked_area(
         raise ValueError("The mowing mission no longer matches this area")
 
 
+async def async_can_mow_work_area_until_complete(
+    client: AutomowerClient, mission_id: int
+) -> bool:
+    """Check that the mission uses systematic mowing and accepts a start."""
+    if not mission_id:
+        return False
+    identity = U32.pack(mission_id)
+    try:
+        if U8.unpack(await client.command(_TYPE, identity))[0] != 2:
+            return False
+        if (
+            _SYSTEMATIC_AVAILABLE.decode(
+                await client.command(_SYSTEMATIC_AVAILABLE.command)
+            )
+            != 1
+        ):
+            return False
+    except CommandRejected as err:
+        if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
+            return False
+        raise
+    try:
+        return U8.unpack(await client.command(_ENABLED, identity))[0] == 1
+    except CommandRejected as err:
+        if err.unsupported:
+            return True  # Earlier systematic firmware has no disabled mission state.
+        if err.result == ResponseResult.NOT_AVAILABLE:
+            return False
+        raise
+
+
 async def async_confirm_schedulable_area(
     client: AutomowerClient, mission_id: int, area_id: str
 ) -> None:

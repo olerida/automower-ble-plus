@@ -38,6 +38,7 @@ const COPY = {
     scheduleHint: "Times follow the mower's time zone. Identical start and end times make a 24-hour interval.",
     scheduleDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     mowingSettings: "Mowing settings", mowingSetting: "Setting", mowingValue: "Value",
+    mowUntilComplete: "Mow area until complete", mowingRequested: "Mowing requested for this area.",
     mowingEmpty: "This work area has no adjustable mowing settings.", useMowerSetting: "Use mower setting for",
     off: "Off", on: "On", level: "level 1–9",
     mowingLabels: {
@@ -94,6 +95,7 @@ const COPY = {
     scheduleHint: "Se usa la zona horaria del cortacésped. Si el inicio y el fin coinciden, la franja dura 24 horas.",
     scheduleDays: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
     mowingSettings: "Ajustes de corte", mowingSetting: "Ajuste", mowingValue: "Valor",
+    mowUntilComplete: "Segar el área hasta completarla", mowingRequested: "Se ha solicitado el corte de esta área.",
     mowingEmpty: "Esta área no tiene ajustes de corte editables.", useMowerSetting: "Usar el ajuste general para",
     off: "Desactivado", on: "Activado", level: "nivel 1–9",
     mowingLabels: {
@@ -396,6 +398,7 @@ class AutomowerMaps extends HTMLElement {
             </div>
             <div class="actions">
               <button type="submit" id="mowing-save" class="primary" data-text="save"></button>
+              <button type="button" id="mow-until-complete" data-text="mowUntilComplete" hidden></button>
               <button type="button" id="mowing-close" data-text="close"></button>
             </div>
             <p id="mowing-result" role="status" aria-live="polite" hidden></p>
@@ -477,6 +480,7 @@ class AutomowerMaps extends HTMLElement {
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
+    ui["mow-until-complete"].addEventListener("click", () => this._mowUntilComplete());
     ui["mowing-dialog"].addEventListener("cancel", event => {
       if (this.busy) event.preventDefault();
     });
@@ -614,12 +618,13 @@ class AutomowerMaps extends HTMLElement {
     this.ui.maps.value = maps.includes("site") ? "site" : maps.includes("zones") ? "zones" : maps[0] || "";
   }
 
-  async _action(service, data = {}) {
+  async _action(service, data = {}, returnResponse = true) {
     const entityId = this.mower.entity_id;
     const result = await this._hass.callWS({
       type: "call_service", domain: DOMAIN, service, target: { entity_id: entityId },
-      service_data: data, return_response: true,
+      service_data: data, return_response: returnResponse,
     });
+    if (!returnResponse) return;
     if (!result?.response?.[entityId]) throw new Error(this.copy.failed);
     return result.response[entityId];
   }
@@ -1195,6 +1200,7 @@ class AutomowerMaps extends HTMLElement {
     ui["mowing-empty"].hidden = Boolean(keys.length);
     ui["mowing-fields"].hidden = !keys.length;
     ui["mowing-save"].hidden = !keys.length;
+    ui["mow-until-complete"].hidden = !snapshot.can_mow_until_complete;
     ui["mowing-setting"].replaceChildren(...keys.map(key => labeledOption(key, this._mowingLabel(key))));
     if (keys.includes(previousKey)) ui["mowing-setting"].value = previousKey;
     if (keys.length) this._renderMowingValue();
@@ -1265,6 +1271,32 @@ class AutomowerMaps extends HTMLElement {
       });
       this._showMowing(fresh, key);
       note.textContent = this.copy.saved;
+      note.dataset.error = "false";
+    } catch (error) {
+      note.textContent = error.message || this.copy.failed;
+      note.dataset.error = "true";
+    } finally {
+      note.hidden = false;
+      this.busy = false;
+      for (const control of controls) control.disabled = false;
+      this._renderActions();
+    }
+  }
+
+  async _mowUntilComplete() {
+    if (this.busy || this.ui["mow-until-complete"].hidden) return;
+    const ui = this.ui;
+    const note = ui["mowing-result"];
+    const controls = ui["mowing-form"].elements;
+    this.busy = true;
+    note.hidden = true;
+    for (const control of controls) control.disabled = true;
+    try {
+      await this._action("mow_work_area_until_complete", {
+        mission_id: this.mowingSnapshot.mission_id,
+        map_context: this.mowingTarget,
+      }, false);
+      note.textContent = this.copy.mowingRequested;
       note.dataset.error = "false";
     } catch (error) {
       note.textContent = error.message || this.copy.failed;

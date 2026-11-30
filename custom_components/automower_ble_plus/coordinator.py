@@ -195,6 +195,7 @@ from .mapfiles import (
     async_replace_map,
     async_replace_zone_map,
     async_verify_mowing_area,
+    validate_mowing_polygon,
 )
 from .models import (
     AIM_REWILDING_MODELS,
@@ -292,6 +293,7 @@ from .wire import Command, Event
 from .wire_test import WireTest, WireTestPhase, WireTestRoute
 from .work_areas import (
     area_mowing_options,
+    async_can_mow_work_area_until_complete,
     async_confirm_linked_area,
     async_confirm_schedulable_area,
     async_create_work_area,
@@ -2773,6 +2775,61 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         area_type = Command(5604, 13)
         U8.unpack(await self.client.command(area_type, U32.pack(mission_id)))
 
+    async def async_mow_work_area_until_complete(
+        self, mission_id: int, map_context: dict | None
+    ) -> None:
+        """Ask the mower to finish a systematic area using its own progress."""
+        context = (
+            self._async_map_revision(
+                map_context["expected_checksum"],
+                map_context.get("expected_installation_id"),
+                kind=MapKind(map_context["map_type"]),
+            )
+            if map_context is not None
+            else self._operation_lock
+        )
+        async with context as map_svg:
+            try:
+                if (
+                    self._appdrive_control is not None
+                    or self.appdrive_manoeuvre is not None
+                    or self.docking_installation_active
+                    or self.wire_test_active
+                ):
+                    raise ValueError(
+                        "Stop the active manoeuvre before mowing a work area"
+                    )
+                await self._async_connect()
+                installation = (
+                    map_context.get("expected_installation_id")
+                    if map_context is not None
+                    else await async_active_installation_id(self.client)
+                )
+                if not await async_can_mow_work_area_until_complete(
+                    self.client, mission_id
+                ):
+                    raise ValueError(
+                        "Select an enabled work area with systematic mowing"
+                    )
+                if map_context is not None:
+                    feature_id = map_context["feature_id"]
+                    await self.hass.async_add_executor_job(
+                        validate_mowing_polygon, map_svg, feature_id
+                    )
+                    await async_confirm_linked_area(self.client, mission_id, feature_id)
+                await self._async_confirm_map_installation(installation)
+                await self._async_mow_for(0, mission_id)
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise HomeAssistantError(
+                    f"Could not start the work area: {err}"
+                ) from err
+        await self.async_request_refresh()
+
     async def async_read_work_areas(self, offset: int, limit: int) -> dict:
         """Read one page of named work areas from a compatible mower."""
         async with self._operation_lock:
@@ -2911,6 +2968,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             result = await async_get_area_mowing_settings(
                 self.client, mission_id, height_max, pattern_presets=pattern_presets
             )
+            if result["settings"].get("mowing_pattern") == "systematic" and (
+                await async_can_mow_work_area_until_complete(self.client, mission_id)
+            ):
+                result["can_mow_until_complete"] = True
             await confirm()
             return {
                 **result,

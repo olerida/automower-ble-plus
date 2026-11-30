@@ -1199,6 +1199,20 @@
         }
       }
     },
+    "mow_work_area_until_complete": {
+      "name": "Mow work area until complete",
+      "description": "Start an enabled work area using systematic mowing. The mower decides when the area is complete.",
+      "fields": {
+        "mission_id": {
+          "name": "Work area ID",
+          "description": "Use the mission ID returned by Read work areas."
+        },
+        "map_context": {
+          "name": "Map snapshot",
+          "description": "Optional map type, feature ID, expected checksum and expected installation ID to verify the selected area before starting."
+        }
+      }
+    },
     "park_for": {
       "name": "Park for a duration",
       "description": "Send the mower to the station for the given duration.",
