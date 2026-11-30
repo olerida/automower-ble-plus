@@ -153,7 +153,7 @@ from .geofence import (
     async_get_geofence,
     async_recenter_geofence,
 )
-from .history import async_get_message_history, decode_message_event
+from .history import MESSAGE_COUNT, async_get_message_history, decode_message_event
 from .identity import (
     GET_MOWER_NAME,
     GET_SERIAL_NUMBER,
@@ -497,6 +497,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
     def can_configure_wifi(self) -> bool:
         """Whether the mower reported an available Wi-Fi interface."""
         return self.data is not None and "wifi_enabled" in self.data
+
+    @property
+    def can_read_message_history(self) -> bool:
+        """Offer the local history after the mower reports its message count."""
+        return "message_history_count" in (self.data or {})
 
     @property
     def _starting_point_indexes(self) -> tuple[int, ...]:
@@ -1270,6 +1275,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             (
                 ("mower_clock", MOWER_CLOCK),
                 ("mower_name", None),
+                ("message_history_count", MESSAGE_COUNT),
                 ("weekly_schedule", None),
                 ("statistics", None),
                 ("position", None),
@@ -2915,12 +2921,16 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             ],
         }
 
-    async def async_read_history(self, offset: int, limit: int) -> dict:
+    async def async_read_history(
+        self, offset: int, limit: int, *, include_revision: bool = False
+    ) -> dict:
         """Read one page of the mower's local messages."""
         async with self._operation_lock:
             try:
                 await self._async_connect()
-                return await async_get_message_history(self.client, offset, limit)
+                return await async_get_message_history(
+                    self.client, offset, limit, include_revision=include_revision
+                )
             except (
                 MowerConnectionError,
                 CommandRejected,

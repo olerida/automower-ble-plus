@@ -23,9 +23,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import Required, section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import CORE_DOMAIN, DOMAIN
 from .exit_angles import ExitAnglesError, ExitAnglesSnapshot
+from .faults import FAULT_STATES
 from .features import GET_BATTERY, GET_MODEL, MODEL, U8
 from .lawn_coverage import (
     LawnCoverageError,
@@ -48,6 +50,7 @@ _MAC = re.compile(r"(?:[A-F0-9]{2}:){5}[A-F0-9]{2}")
 _PIN = re.compile(r"[0-9]{4}")
 _CHANGELOG_URL = "https://github.com/olerida/automower-ble-plus/blob/main/CHANGELOG.md"
 _RELEASE_NOTES_PATH = Path(__file__).with_name("release_notes.md")
+_MESSAGE_PAGE_SIZE = 10
 
 
 def _read_release_highlights() -> str:
@@ -215,6 +218,8 @@ class AutomowerMaintenanceFlow(OptionsFlow):
         self._lawn_coverage_snapshot: LawnCoverageSnapshot | None = None
         self._exit_angles_snapshot: ExitAnglesSnapshot | None = None
         self._station_search_snapshot: StationSearchSnapshot | None = None
+        self._message_history_offset = 0
+        self._message_history_revision: tuple[int, bytes] | None = None
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         """Offer maintenance for the capabilities this mower reports."""
@@ -229,6 +234,7 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                 ("lawn_coverage", coordinator.can_edit_lawn_coverage),
                 ("exit_angles", coordinator.can_edit_exit_angles),
                 ("station_search", coordinator.can_edit_station_search),
+                ("message_history", coordinator.can_read_message_history),
                 ("station_pairing", coordinator.can_pair_station_by_serial),
                 ("reset", coordinator.can_reset_user_settings),
                 ("change_pin", coordinator.can_change_pin),
@@ -250,6 +256,105 @@ class AutomowerMaintenanceFlow(OptionsFlow):
             return self.async_show_menu(step_id="init", menu_options=options)
         step = options[0] if options else "reset"
         return await getattr(self, f"async_step_{step}")()
+
+    async def async_step_message_history(self, user_input=None) -> ConfigFlowResult:
+        """Show the mower's stored messages without writing to the mower."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="mower_unavailable")
+        coordinator = entry.runtime_data
+        if not coordinator.can_read_message_history:
+            return self.async_abort(reason="message_history_unavailable")
+
+        offset = self._message_history_offset
+        match (user_input or {}).get("navigation"):
+            case "previous":
+                offset = max(0, offset - _MESSAGE_PAGE_SIZE)
+            case "next":
+                offset += _MESSAGE_PAGE_SIZE
+            case "refresh":
+                offset = 0
+        self._message_history_offset = offset
+        errors = {}
+        try:
+            page = await coordinator.async_read_history(
+                offset, _MESSAGE_PAGE_SIZE, include_revision=True
+            )
+            if offset and page["revision"] != self._message_history_revision:
+                offset = self._message_history_offset = 0
+                page = await coordinator.async_read_history(
+                    offset, _MESSAGE_PAGE_SIZE, include_revision=True
+                )
+                errors["base"] = "message_history_updated"
+        except HomeAssistantError:
+            return self.async_show_form(
+                step_id="message_history_retry",
+                data_schema=vol.Schema({}),
+                last_step=False,
+            )
+
+        self._message_history_revision = page["revision"]
+        total = page["total"]
+        if not total:
+            return self.async_abort(reason="message_history_empty")
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "entity", {DOMAIN}
+        )
+        labels = f"component.{DOMAIN}.entity"
+        records = []
+        for message in page["messages"]:
+            code = message["code"]
+            if not code:
+                continue
+            severity = message.get("severity_name", "unknown")
+            level = translations.get(
+                f"{labels}.event.message_events.state_attributes.event_type.state.{severity}",
+                severity.capitalize(),
+            )
+            state = FAULT_STATES.get(code)
+            title = translations.get(
+                f"{labels}.sensor.active_fault.state.{state}", message.get("message")
+            )
+            # The app displays the timestamp against the mower's wall clock.
+            timestamp = (message.get("timestamp") or "")[:16].replace("T", " ") or "—"
+            title_with_code = f"{title} (#{code})" if title else f"#{code}"
+            records.append(f"- {timestamp} · {level} · {title_with_code}")
+
+        last = offset + len(page["messages"])
+        choices = ["refresh"]
+        if offset:
+            choices.append("previous")
+        if last < total:
+            choices.append("next")
+        return self.async_show_form(
+            step_id="message_history",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "navigation", default=choices[-1]
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=choices,
+                            translation_key="message_history_navigation",
+                        )
+                    )
+                }
+            ),
+            errors=errors,
+            last_step=False,
+            description_placeholders={
+                "first": str(offset + 1),
+                "last": str(last),
+                "total": str(total),
+                "messages": "\n".join(records) or "—",
+            },
+        )
+
+    async def async_step_message_history_retry(
+        self, user_input=None
+    ) -> ConfigFlowResult:
+        """Retry the previous read after a Bluetooth connection failure."""
+        return await self.async_step_message_history()
 
     async def async_step_station_search(self, user_input=None) -> ConfigFlowResult:
         """Configure how the mower searches for its charging station."""

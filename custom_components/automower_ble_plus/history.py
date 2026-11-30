@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 from struct import Struct
 
 from .faults import SEVERITY_NAMES, message_description
-from .features import U32
+from .features import U32, Reading
 from .firmware import get_message_key
 from .indexed import async_indexed_page
 from .transport import AutomowerClient
 from .wire import Command
 
-_COUNT = Command(4730, 0)
+MESSAGE_COUNT = Reading(Command(4730, 0), U32)
 _MESSAGE = Command(4730, 1)
 _BASIC_MESSAGE = Struct("<IIB")
 _POSITION = Struct("<ii")
@@ -52,14 +52,24 @@ def decode_message_event(raw: bytes) -> dict:
 
 
 async def async_get_message_history(
-    client: AutomowerClient, offset: int, limit: int
+    client: AutomowerClient, offset: int, limit: int, *, include_revision: bool = False
 ) -> dict:
     """Read a page in the mower's index order."""
-    count = U32.unpack(await client.command(_COUNT))[0]
-    messages = [
-        _decode_message(index, raw)
-        async for index, raw in async_indexed_page(
-            client, _MESSAGE, count, offset, limit
-        )
+    count = MESSAGE_COUNT.decode(await client.command(MESSAGE_COUNT.command))
+    records = [
+        record
+        async for record in async_indexed_page(client, _MESSAGE, count, offset, limit)
     ]
-    return {"total": count, "offset": offset, "messages": messages}
+    page: dict = {
+        "total": count,
+        "offset": offset,
+        "messages": [_decode_message(index, raw) for index, raw in records],
+    }
+    if include_revision:
+        first = (
+            records[0]
+            if offset == 0 and records
+            else await anext(async_indexed_page(client, _MESSAGE, count, 0, 1), None)
+        )
+        page["revision"] = (count, first[1] if first is not None else b"")
+    return page

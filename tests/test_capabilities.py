@@ -308,6 +308,133 @@ async def test_lawn_coverage_uses_live_active_starting_point_allocations(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("origin", [0, 1, None])
+async def test_message_history_opens_from_home_assistant_options(
+    tmp_path, monkeypatch, origin
+):
+    integrations = Path(__file__).resolve().parents[1] / "custom_components"
+    (tmp_path / "custom_components").symlink_to(integrations, target_is_directory=True)
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    device_registry.async_setup(hass)
+    await asyncio.gather(
+        area_registry.async_load(hass),
+        device_registry.async_load(hass),
+        entity_registry.async_load(hass),
+        label_registry.async_load(hass),
+    )
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+    hass.config.language = "es"
+    entry = _entry()
+    client = FakeAutomower420()
+    timestamp = int(datetime(2026, 11, 29, 18, 42, 17, tzinfo=UTC).timestamp())
+    records = [pack("<IIB", timestamp, code, 3) for code in (2, 0, 901234, *[9] * 9)]
+    if origin == 1:
+        records[0] += pack("<ii", 41500000, 2000000)
+    signals = []
+    outage = False
+    send = client.command
+
+    async def command(operation, payload=b""):
+        if origin is not None and operation == Command(4730, 0):
+            return U32.pack(len(records))
+        if origin is not None and operation == Command(4730, 1):
+            if outage:
+                raise MowerConnectionError("Bluetooth connection lost")
+            index = U32.unpack(payload)[0] - origin
+            if not 0 <= index < len(records):
+                raise CommandRejected(operation, ResponseResult.OUT_OF_RANGE)
+            signals.append(index)
+            return records[index]
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator_module, "AutomowerClient", lambda *args: client)
+    try:
+        async with asyncio.timeout(15):
+            assert await setup.async_setup_component(hass, DOMAIN, {})
+            await hass.config_entries.async_add(entry)
+            await hass.async_block_till_done()
+            coordinator = entry.runtime_data
+            await coordinator.async_refresh_optional()
+            options = hass.config_entries.options
+            menu = await options.async_init(entry.entry_id)
+            if origin is None:
+                assert "message_history" not in menu.get("menu_options", [])
+                assert not coordinator.can_read_message_history
+                assert not signals
+                return
+            assert "message_history" in menu["menu_options"]
+            flow_id = menu["flow_id"]
+            form = await options.async_configure(
+                flow_id, {"next_step_id": "message_history"}
+            )
+            assert form["step_id"] == "message_history"
+            first_page = form["description_placeholders"]
+            assert (first_page["first"], first_page["last"], first_page["total"]) == (
+                "1",
+                "10",
+                "12",
+            )
+            assert (
+                "2026-11-29 18:42 · Advertencia · Sin señal de lazo (#2)"
+                in first_page["messages"]
+            )
+            assert "#901234" in first_page["messages"]
+            assert "#0)" not in first_page["messages"]
+            assert "41.5" not in first_page["messages"]
+            assert signals == list(range(10))
+
+            page = await options.async_configure(flow_id, {"navigation": "next"})
+            assert page["description_placeholders"]["first"] == "11"
+            assert page["description_placeholders"]["last"] == "12"
+            assert 10 in signals and 11 in signals
+            previous = await options.async_configure(
+                flow_id, {"navigation": "previous"}
+            )
+            assert previous["description_placeholders"]["first"] == "1"
+
+            outage = True
+            retry = await options.async_configure(flow_id, {"navigation": "next"})
+            assert retry["step_id"] == "message_history_retry"
+            outage = False
+            page = await options.async_configure(flow_id, {})
+            assert page["description_placeholders"]["first"] == "11"
+
+            records.insert(0, pack("<IIB", timestamp + 60, 12, 2))
+            records.pop()
+            back_to_first = await options.async_configure(
+                flow_id, {"navigation": "refresh"}
+            )
+            assert back_to_first["description_placeholders"]["first"] == "1"
+            records.insert(0, pack("<IIB", timestamp + 120, 3, 1))
+            records.pop()
+            changed = await options.async_configure(flow_id, {"navigation": "next"})
+            assert changed["description_placeholders"]["first"] == "1"
+            assert changed["errors"] == {"base": "message_history_updated"}
+
+            entity_id = "lawn_mower.automower_420"
+            service = await hass.services.async_call(
+                DOMAIN,
+                "get_message_history",
+                {"entity_id": entity_id, "offset": 0, "limit": 1},
+                blocking=True,
+                return_response=True,
+            )
+            assert set(service[entity_id]) == {"total", "offset", "messages"}
+            assert service[entity_id]["messages"][0]["code"] == 3
+            records.clear()
+            empty = await options.async_configure(flow_id, {"navigation": "refresh"})
+            assert empty["reason"] == "message_history_empty"
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", ["saved", "stale", "lost_reply", "changed_site"])
 async def test_wired_station_search_editor(tmp_path, monkeypatch, outcome):
     integrations = Path(__file__).resolve().parents[1] / "custom_components"

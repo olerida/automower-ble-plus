@@ -50,6 +50,7 @@
           "lawn_coverage": "Cobertura del césped",
           "exit_angles": "Ángulos de salida",
           "station_search": "Búsqueda de la estación de carga",
+          "message_history": "Historial de avisos",
           "request_connect_pairing_code": "Obtener código de vinculación de Automower Connect",
           "remove_connect_pairings": "Desvincular las cuentas de Automower Connect",
           "regenerate_aim_map": "Volver a generar el mapa AIM",
@@ -57,6 +58,17 @@
           "change_epos_boundary": "Cambiar tipo de perímetro",
           "station_pairing": "Emparejar base de carga"
         }
+      },
+      "message_history": {
+        "title": "Historial de avisos",
+        "description": "**Registros {first}–{last} de {total}** · Hora local del cortacésped\n\n{messages}",
+        "data": {
+          "navigation": "Navegación del historial"
+        }
+      },
+      "message_history_retry": {
+        "title": "Leer el historial de avisos",
+        "description": "No se han podido leer los avisos por Bluetooth. Selecciona **Siguiente** para volver a intentarlo."
       },
       "station_search": {
         "title": "Búsqueda de la estación de carga",
@@ -261,6 +273,7 @@
       "station_scan_waiting": "Buscando bases de carga por Bluetooth."
     },
     "error": {
+      "message_history_updated": "El historial ha cambiado. Se muestra la primera página.",
       "station_search_changed": "Los ajustes de búsqueda o la instalación activa han cambiado. Revisa los valores actualizados antes de guardar.",
       "station_search_invalid": "Introduce los retardos en minutos enteros dentro del intervalo indicado.",
       "station_search_failed": "El cortacésped no pudo guardar los ajustes de búsqueda. Home Assistant comprobó los valores anteriores.",
@@ -289,6 +302,8 @@
       "invalid_station_serial": "Introduce los dígitos del número de serie que figura en la etiqueta de la base."
     },
     "abort": {
+      "message_history_empty": "El cortacésped no tiene avisos guardados.",
+      "message_history_unavailable": "El cortacésped no ha indicado que se pueda leer su historial de avisos.",
       "station_search_unavailable": "Los ajustes de búsqueda de la estación de carga no están disponibles en este momento.",
       "station_search_saved": "El cortacésped confirmó los ajustes de búsqueda de la estación de carga.",
       "station_search_unconfirmed": "Home Assistant no pudo verificar los cambios. Vuelve a abrir Búsqueda de la estación de carga para consultar los ajustes guardados.",
@@ -1867,6 +1882,13 @@
     }
   },
   "selector": {
+    "message_history_navigation": {
+      "options": {
+        "refresh": "Actualizar desde la primera página",
+        "previous": "Página anterior",
+        "next": "Página siguiente"
+      }
+    },
     "station_search_range": {
       "options": {
         "minimum": "Mínimo",

@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.66.0
+
+- Open **Configure → Mower messages** to browse the mower's Bluetooth history, including messages that did not trigger a notification.
+- The viewer shows the mower's local time, message severity and code. It is available on the Automower 420 and other models that report a readable message history.
+
 ## v0.65.0
 
 - Open **Configure → Charging station search** to edit the station signal range, boundary wire and guide wire delays together on compatible wired mowers, including the Automower 420.

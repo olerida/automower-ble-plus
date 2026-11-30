@@ -50,6 +50,7 @@
           "lawn_coverage": "Lawn coverage",
           "exit_angles": "Exit angles",
           "station_search": "Charging station search",
+          "message_history": "Mower messages",
           "request_connect_pairing_code": "Get Automower Connect pairing code",
           "remove_connect_pairings": "Remove paired Automower Connect accounts",
           "regenerate_aim_map": "Regenerate AIM map",
@@ -57,6 +58,17 @@
           "change_epos_boundary": "Change perimeter type",
           "station_pairing": "Pair charging station"
         }
+      },
+      "message_history": {
+        "title": "Mower messages",
+        "description": "**Records {first}–{last} of {total}** · Mower local time\n\n{messages}",
+        "data": {
+          "navigation": "History navigation"
+        }
+      },
+      "message_history_retry": {
+        "title": "Read mower messages",
+        "description": "The messages could not be read over Bluetooth. Select **Next** to retry."
       },
       "station_search": {
         "title": "Charging station search",
@@ -261,6 +273,7 @@
       "station_scan_waiting": "Looking for charging stations over Bluetooth."
     },
     "error": {
+      "message_history_updated": "A new message changed the history. The first page is shown.",
       "station_search_changed": "The search settings or active installation changed. Review the updated settings before saving.",
       "station_search_invalid": "Enter delays in whole minutes within the displayed range.",
       "station_search_failed": "The mower could not save the search settings. Home Assistant verified the previous values.",
@@ -289,6 +302,8 @@
       "invalid_station_serial": "Enter the digits from the charging station's serial number label."
     },
     "abort": {
+      "message_history_empty": "The mower has no stored messages.",
+      "message_history_unavailable": "The mower has not reported a readable message history.",
       "station_search_unavailable": "Charging station search settings are currently unavailable.",
       "station_search_saved": "The mower confirmed its charging station search settings.",
       "station_search_unconfirmed": "Home Assistant could not verify the changes. Reopen Charging station search to check the stored settings.",
@@ -1867,6 +1882,13 @@
     }
   },
   "selector": {
+    "message_history_navigation": {
+      "options": {
+        "refresh": "Refresh from the first page",
+        "previous": "Previous page",
+        "next": "Next page"
+      }
+    },
     "station_search_range": {
       "options": {
         "minimum": "Minimum",
