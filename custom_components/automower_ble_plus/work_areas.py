@@ -95,6 +95,7 @@ _AREA_ASSISTANCE_FLAGS = {
 AREA_ASSISTANCE_BOOLEAN_SETTINGS = frozenset(
     key for group in _AREA_ASSISTANCE_FLAGS.values() for key in group
 )
+AREA_ENABLED = "area_enabled"
 AREA_VISION_PROFILES = {
     0: "default_pro",
     1: "risk_objects_only",
@@ -108,6 +109,7 @@ _OPTIONS = {
 }
 _ASSISTANCE_KEYS = {*AREA_ASSISTANCE_BOOLEAN_SETTINGS, _VISION_PROFILE_KEY}
 _BOOLEAN_SETTINGS = {
+    AREA_ENABLED,
     "boundary_mowing",
     "use_global_cutting_height",
     *AREA_ASSISTANCE_BOOLEAN_SETTINGS,
@@ -524,6 +526,10 @@ async def _async_area_mowing_fields(
         raise ValueError("This mower reports that work areas are unavailable")
     mission_type = Reading(_TYPE, U8).decode(await client.command(_TYPE, identity))
     fields: dict[str, tuple[Reading, Command | None]] = {}
+    if requested is None or requested == AREA_ENABLED:
+        fields[AREA_ENABLED] = (Reading(_ENABLED, U8), _SET_ENABLED)
+        if requested is not None:
+            return fields
     if requested is None or requested == _PRIORITY_KEY:
         fields[_PRIORITY_KEY] = _PRIORITY
         if requested is not None:
@@ -605,7 +611,9 @@ async def async_get_area_mowing_settings(
         try:
             value = reader.decode(await client.command(reader.command, identity))
         except CommandRejected as err:
-            if err.unsupported:
+            if err.unsupported or (
+                key == AREA_ENABLED and err.result == ResponseResult.NOT_AVAILABLE
+            ):
                 continue
             raise
         if key in _ANGLE_SETTINGS:

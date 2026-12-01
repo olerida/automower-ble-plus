@@ -25,6 +25,7 @@ from .maps_panel import async_attach_maps_panel, async_setup_maps_panel
 from .schedule import WEEKDAYS
 from .work_areas import (
     AREA_ASSISTANCE_BOOLEAN_SETTINGS,
+    AREA_ENABLED,
     AREA_PATTERN_PRESETS,
     AREA_PRIORITIES,
     AREA_VISION_PROFILES,
@@ -98,6 +99,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     map_points = vol.All([point], vol.Length(min=2))
     map_width = _bounded_integer(1, MAX_PATH_WIDTH)
     mowing_change = {
+        vol.Exclusive(AREA_ENABLED, "mowing_change"): cv.boolean,
         vol.Exclusive("mowing_pattern", "mowing_change"): vol.In(
             ("random", "systematic")
         ),

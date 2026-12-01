@@ -1552,6 +1552,10 @@
       "name": "Cambiar ajuste de corte del área",
       "description": "Cambia un ajuste de los que el área seleccionada indica como editables.",
       "fields": {
+        "area_enabled": {
+          "name": "Área de trabajo activa",
+          "description": "Permite el corte en esta área y conserva su horario."
+        },
         "mission_id": {
           "name": "ID del área de trabajo",
           "description": "ID devuelto por Leer áreas de trabajo."

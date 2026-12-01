@@ -361,6 +361,9 @@ set_work_area_mowing:
           max: 4294967295
           step: 1
           mode: box
+    area_enabled:
+      selector:
+        boolean:
     mowing_pattern:
       selector:
         select:

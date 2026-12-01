@@ -49,6 +49,7 @@ const COPY = {
     mowingEmpty: "This work area has no adjustable mowing settings.", useMowerSetting: "Use mower setting for",
     off: "Off", on: "On", level: "level 1–9",
     mowingLabels: {
+      area_enabled: "Work area enabled",
       mowing_pattern: "Mowing pattern", mowing_pattern_preset: "Mowing pattern",
       parallel: "Parallel", checkerboard: "Checkerboard", triangle: "Triangle", custom: "Custom direction shift",
       orientation: "Mowing direction", orientation_shift: "Direction shift",
@@ -112,6 +113,7 @@ const COPY = {
     mowingEmpty: "Esta área no tiene ajustes de corte editables.", useMowerSetting: "Usar el ajuste general para",
     off: "Desactivado", on: "Activado", level: "nivel 1–9",
     mowingLabels: {
+      area_enabled: "Área de trabajo activa",
       mowing_pattern: "Patrón de corte", mowing_pattern_preset: "Patrón de corte",
       parallel: "Paralelo", checkerboard: "Cuadrícula", triangle: "Triángulo", custom: "Variación de dirección personalizada",
       orientation: "Dirección de corte", orientation_shift: "Variación de dirección",

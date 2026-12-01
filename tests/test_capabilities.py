@@ -4871,6 +4871,10 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 if operation == Command(5604, 5):
                     del missions[U32.unpack(payload)[0]]
                     return b""
+                if operation == Command(5604, 32):
+                    client.calls.append((operation, payload))
+                    client.values[Command(5604, 31), payload[:4]] = payload[4:]
+                    return b""
                 mission_fields = {7: "name", 11: "area", 18: "schedulable"}
                 writable_fields = {12: "area", 19: "schedulable"}
                 if operation.family == 5604 and operation.operation in mission_fields:
@@ -5044,9 +5048,10 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 "mission_id": 20,
                 "map_context": request_drop,
             }
-            assert "can_mow_until_complete" not in await map_action(
-                "get_map_work_area_mowing", **request_drop
-            )
+            disabled = await map_action("get_map_work_area_mowing", **request_drop)
+            assert "can_mow_until_complete" not in disabled
+            assert disabled["settings"]["area_enabled"] is False
+            assert "area_enabled" in disabled["editable"]
             with pytest.raises(HomeAssistantError, match="enabled work area"):
                 await hass.services.async_call(
                     DOMAIN,
@@ -5054,7 +5059,29 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     completion_request,
                     blocking=True,
                 )
-            client.values[mission_enabled] = b"\x01"
+            enable_area = {
+                **request_drop,
+                "expected_mission_id": 20,
+                "expected_value": False,
+                "change": {"area_enabled": True},
+            }
+            before_enable = maps[100]
+            enabled = await map_action("set_map_work_area_mowing", **enable_area)
+            assert enabled["settings"]["area_enabled"] is True
+            assert enabled["can_mow_until_complete"]
+            with pytest.raises(HomeAssistantError, match="setting changed"):
+                await map_action("set_map_work_area_mowing", **enable_area)
+            assert client.calls.count((Command(5604, 32), mission + b"\x01")) == 1
+            disabled_again = await map_action(
+                "set_map_work_area_mowing",
+                **dict(
+                    enable_area, expected_value=True, change={"area_enabled": False}
+                ),
+            )
+            assert disabled_again["settings"]["area_enabled"] is False
+            assert "can_mow_until_complete" not in disabled_again
+            await map_action("set_map_work_area_mowing", **enable_area)
+            assert maps[100] == before_enable
             client.values[mission_type] = b"\x01"
             with pytest.raises(HomeAssistantError, match="systematic mowing"):
                 await hass.services.async_call(

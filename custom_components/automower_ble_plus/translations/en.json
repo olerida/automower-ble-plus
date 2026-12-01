@@ -1552,6 +1552,10 @@
       "name": "Change work area mowing settings",
       "description": "Change one setting listed as editable for the selected area.",
       "fields": {
+        "area_enabled": {
+          "name": "Work area enabled",
+          "description": "Allow mowing in this area while preserving its schedule."
+        },
         "mission_id": {
           "name": "Work area ID",
           "description": "ID returned by Read work areas."

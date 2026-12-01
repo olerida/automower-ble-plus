@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.79.0
+
+- **Automower Maps → Mowing settings** can enable or disable mowing for a compatible work area. The area's geometry and schedule remain stored on the mower.
+
 ## v0.78.0
 
 - **Mower operating mode** shows the selected mode by name, including Automatic, Secondary area, Park and Maintenance point where supported.
