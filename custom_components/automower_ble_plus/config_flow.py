@@ -323,13 +323,23 @@ class AutomowerMaintenanceFlow(OptionsFlow):
                     visible={"field": "operation", "value": "mow_secondary_area"},
                 )
             ] = selector.BooleanSelector()
+        next_start = (
+            await coordinator.async_read_next_start()
+            if "park_until_next_start" in operations
+            else None
+        )
         return self.async_show_form(
             step_id="mower_operation",
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(fields), user_input
             ),
             errors=errors,
-            description_placeholders={"name": entry.title},
+            description_placeholders={
+                "name": entry.title,
+                "next_start": next_start.strftime("%Y-%m-%d %H:%M %Z")
+                if next_start
+                else "—",
+            },
         )
 
     async def async_step_message_history(self, user_input=None) -> ConfigFlowResult:

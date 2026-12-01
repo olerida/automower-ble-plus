@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
 from hashlib import sha256
 from struct import error as StructError
@@ -27,6 +27,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .aim import (
     AIM_EVENTS,
@@ -536,6 +537,42 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         if data.get("epos_enabled") != 1:
             operations += ("mow_secondary_area",)
         return operations
+
+    def next_start_datetime(self, wall_seconds: int) -> datetime | None:
+        """Interpret the Planner value as a local time on the mower."""
+        if wall_seconds in (0, 0xFFFFFFFF):
+            return None
+        schedule = self.data.get("weekly_schedule")
+        zone = (
+            schedule.time_zone
+            if isinstance(schedule, WeeklySchedule)
+            else dt_util.get_time_zone(self.hass.config.time_zone) or UTC
+        )
+        return datetime.fromtimestamp(wall_seconds, UTC).replace(tzinfo=zone)
+
+    async def async_read_next_start(self) -> datetime | None:
+        """Read a fresh next start when the mower can report one."""
+        async with self._operation_lock:
+            if (
+                "next_start" in self._unsupported
+                or not self.client.is_connected()
+                or self.appdrive_active
+                or self.docking_installation_active
+                or self.wire_test_active
+            ):
+                return None
+            try:
+                wall_seconds = await self._read(READINGS["next_start"])
+            except CommandRejected as err:
+                if err.unsupported:
+                    self._unsupported.add("next_start")
+                return None
+            except MowerConnectionError, ValueError:
+                return None
+        value = self.next_start_datetime(wall_seconds)
+        if value is not None and value > dt_util.utcnow():
+            return value
+        return None
 
     @property
     def _starting_point_indexes(self) -> tuple[int, ...]:

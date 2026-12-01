@@ -62,7 +62,7 @@
       },
       "mower_operation": {
         "title": "Mowing and parking",
-        "description": "Choose what you want {name} to do. The mower resumes its weekly schedule when a timed mowing or parking override ends.",
+        "description": "Choose what you want {name} to do. The mower resumes its weekly schedule when a timed mowing or parking override ends.\n\nNext start reported by the mower: **{next_start}**.",
         "data": {
           "operation": "Operation",
           "mow_for_duration": "Mow for",

@@ -22,7 +22,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import dt as dt_util
 
 from .aim import AIM_STATES
 from .appdrive import APPDRIVE_ENUM_OPTIONS
@@ -46,7 +45,6 @@ from .planner import (
 )
 from .position import GPS_NAVIGATION_STATES
 from .reference_station import SCAN_OPTIONS
-from .schedule import WeeklySchedule
 from .station import STATION_SERIAL
 from .wire_test import WIRE_TEST_OPTIONS
 from .work_areas import (
@@ -300,16 +298,7 @@ class AutomowerSensor(MowerValueEntity, SensorEntity):
             return datetime.fromtimestamp(value, UTC)
         if self.key != "next_start" or value is None:
             return value
-        if value in (0, 0xFFFFFFFF):
-            return None
-        schedule = self.coordinator.data.get("weekly_schedule")
-        zone = (
-            schedule.time_zone
-            if isinstance(schedule, WeeklySchedule)
-            else dt_util.get_time_zone(self.hass.config.time_zone) or UTC
-        )
-        # The protocol reports local wall-clock time in an epoch-shaped field.
-        return datetime.fromtimestamp(value, UTC).replace(tzinfo=zone)
+        return self.coordinator.next_start_datetime(value)
 
 
 class MowerActivitySensor(MowerEntity, SensorEntity):

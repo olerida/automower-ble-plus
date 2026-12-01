@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.76.0
+
+- **Configure → Mowing and parking** shows the upcoming start reported by the mower over Bluetooth, in the mower's time zone.
+
 ## v0.75.0
 
 - Automations can target the mower directly with **Park until next scheduled start**, **Park indefinitely** and **Resume schedule**.

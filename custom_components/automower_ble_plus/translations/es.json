@@ -62,7 +62,7 @@
       },
       "mower_operation": {
         "title": "Corte y aparcado",
-        "description": "Elige qué quieres que haga {name}. El cortacésped retoma su horario semanal cuando termina el corte o el aparcado temporizado.",
+        "description": "Elige qué quieres que haga {name}. El cortacésped retoma su horario semanal cuando termina el corte o el aparcado temporizado.\n\nPróximo inicio indicado por el cortacésped: **{next_start}**.",
         "data": {
           "operation": "Operación",
           "mow_for_duration": "Tiempo de corte",

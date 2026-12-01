@@ -328,6 +328,11 @@ async def test_native_mower_operation_menu_uses_app_presets(tmp_path, monkeypatc
     entry = _entry()
     client = FakeAutomower420()
     count = (Command(4690, 4), b"")
+    next_start = (Command(4658, 1), b"")
+    mower_zone = ZoneInfo("Europe/Madrid")
+    next_wall_time = (datetime.now(mower_zone) + timedelta(days=1)).replace(
+        hour=8, minute=0, second=0, microsecond=0
+    )
     epos_enabled = (Command(6170, 2), b"")
     read_mode = (Command(4586, 1), b"")
     set_mode = Command(4586, 0)
@@ -335,6 +340,8 @@ async def test_native_mower_operation_menu_uses_app_presets(tmp_path, monkeypatc
     client.values.update(
         {
             (Command(4658, 2), b""): pack("<BII", 0, 0, 0),
+            (Command(6746, 1), b""): b"Europe/Madrid\0",
+            next_start: U32.pack(0xFFFFFFFF),
             count: U32.pack(1),
             (Command(4690, 5), U32.pack(0)): ScheduleTask.from_action(
                 time(8), 30, ["mon"]
@@ -374,7 +381,19 @@ async def test_native_mower_operation_menu_uses_app_presets(tmp_path, monkeypatc
                     menu["flow_id"], {"next_step_id": "mower_operation"}
                 )
 
+            client.values[next_start] = U32.pack(
+                int(next_wall_time.replace(tzinfo=UTC).timestamp())
+            )
             form = await open_operation_menu()
+            assert form["description_placeholders"]["next_start"] == (
+                next_wall_time.strftime("%Y-%m-%d %H:%M %Z")
+            )
+            client.values[next_start] = U32.pack(0xFFFFFFFF)
+            form = await open_operation_menu()
+            assert form["description_placeholders"]["next_start"] == "—"
+            client.values[next_start] = b"\x01"
+            form = await open_operation_menu()
+            assert form["description_placeholders"]["next_start"] == "—"
             fields = {
                 field.schema: control.config
                 for field, control in form["data_schema"].schema.items()
