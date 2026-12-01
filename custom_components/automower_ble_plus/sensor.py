@@ -49,7 +49,11 @@ from .reference_station import SCAN_OPTIONS
 from .schedule import WeeklySchedule
 from .station import STATION_SERIAL
 from .wire_test import WIRE_TEST_OPTIONS
-from .work_areas import ACTIVE_WORK_AREA_ID, ACTIVE_WORK_AREA_PROGRESS
+from .work_areas import (
+    ACTIVE_WORK_AREA_ID,
+    ACTIVE_WORK_AREA_NAME,
+    ACTIVE_WORK_AREA_PROGRESS,
+)
 
 
 def _description(
@@ -230,8 +234,15 @@ async def async_setup_entry(
     async_add_detected(
         entry,
         add_entities,
-        {ACTIVE_WORK_AREA_PROGRESS: None},
-        lambda key, _: WorkAreaProgressSensor(entry.runtime_data, key),
+        {
+            ACTIVE_WORK_AREA_NAME: SensorEntityDescription(
+                key=ACTIVE_WORK_AREA_NAME, translation_key=ACTIVE_WORK_AREA_NAME
+            ),
+            ACTIVE_WORK_AREA_PROGRESS: _description(
+                ACTIVE_WORK_AREA_PROGRESS, unit=PERCENTAGE
+            ),
+        },
+        lambda key, description: WorkAreaSensor(entry.runtime_data, key, description),
     )
 
 
@@ -352,19 +363,29 @@ class PlannerOverrideSensor(MowerEntity, SensorEntity):
         }
 
 
-class WorkAreaProgressSensor(MowerValueEntity, SensorEntity):
-    """Report progress for the systematic area currently being mowed."""
+class WorkAreaSensor(MowerValueEntity, SensorEntity):
+    """Report telemetry attributed to the area currently being mowed."""
 
-    entity_description = _description(ACTIVE_WORK_AREA_PROGRESS, unit=PERCENTAGE)
+    def __init__(
+        self,
+        coordinator: MowerCoordinator,
+        key: str,
+        description: SensorEntityDescription,
+    ) -> None:
+        super().__init__(coordinator, key)
+        self.entity_description = description
 
     @property
-    def native_value(self) -> int | None:
-        return self.value
+    def native_value(self) -> int | str | None:
+        value = self.coordinator.data.get(self.key)
+        return value if isinstance(value, (int, str)) else None
 
     @property
     def extra_state_attributes(self) -> dict[str, int] | None:
         mission_id = self.coordinator.data.get(ACTIVE_WORK_AREA_ID)
-        return {"mission_id": mission_id} if isinstance(mission_id, int) else None
+        if self.native_value is None or not isinstance(mission_id, int):
+            return None
+        return {"mission_id": mission_id}
 
 
 class MowerFaultSensor(MowerEntity, SensorEntity):

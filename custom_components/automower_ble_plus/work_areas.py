@@ -1,6 +1,7 @@
 """Read model-supported mowing areas from the Missions BLE family."""
 
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from math import isclose
 from struct import error as StructError
 
@@ -41,6 +42,7 @@ CURRENT_MISSION = Command(5604, 16)
 WORK_AREA_EVENTS = Command(5604, 0)
 ACTIVE_WORK_AREA_PROGRESS = "active_work_area_progress"
 ACTIVE_WORK_AREA_ID = "active_work_area_id"
+ACTIVE_WORK_AREA_NAME = "active_work_area_name"
 _PROGRESS = Command(5604, 15)
 _CLEAR_PROGRESS = Command(5604, 28)
 _WORK_AREA_STATUS = {
@@ -458,8 +460,8 @@ async def async_read_work_area_progress(
     return progress if progress <= 100 else None
 
 
-def is_work_area_progress_update(event: Event) -> bool:
-    """Recognize events that may change the current progress reading."""
+def is_active_work_area_update(event: Event) -> bool:
+    """Recognize events that may change the current work area or its progress."""
     return event.family == WORK_AREA_EVENTS.family and (
         (event.event_id == 5 and len(event.payload) == U32.size)
         or (
@@ -470,21 +472,28 @@ def is_work_area_progress_update(event: Event) -> bool:
     )
 
 
-async def async_read_active_work_area_progress(
+async def async_read_active_work_area(
     client: AutomowerClient,
-) -> tuple[int, int] | None:
-    """Read systematic progress and verify that the active area stayed the same."""
+) -> tuple[int, str | None, int | None] | None:
+    """Read the current area's name and any systematic progress in one snapshot."""
     mission = await client.command(CURRENT_MISSION)
     mission_id = U32.unpack(mission)[0]
-    if (
-        mission_id == 0xFFFFFFFF
-        or U8.unpack(await client.command(_TYPE, mission))[0] != 2
+    if mission_id == 0xFFFFFFFF:
+        return None
+    name = None
+    with suppress(CommandRejected, ValueError):
+        decoded = decode_name(await client.command(_GET_NAME, mission))
+        if decoded.strip():
+            name = decoded
+    progress = None
+    with suppress(CommandRejected, ValueError, StructError):
+        if U8.unpack(await client.command(_TYPE, mission))[0] == 2:
+            progress = await async_read_work_area_progress(client, mission_id)
+    if (name is None and progress is None) or (
+        await client.command(CURRENT_MISSION) != mission
     ):
         return None
-    progress = await async_read_work_area_progress(client, mission_id)
-    if progress is None or await client.command(CURRENT_MISSION) != mission:
-        return None
-    return mission_id, progress
+    return mission_id, name, progress
 
 
 async def async_reset_work_area_progress(

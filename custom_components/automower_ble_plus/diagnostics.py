@@ -10,6 +10,7 @@ from .fota import FirmwareStatus
 from .planner import PlannerOverride
 from .sites import InstallationSelection
 from .station import STATION_SERIAL
+from .work_areas import ACTIVE_WORK_AREA_NAME
 
 
 async def async_get_config_entry_diagnostics(
@@ -35,6 +36,7 @@ async def async_get_config_entry_diagnostics(
                 "mower_name",
                 "weekly_schedule",
                 "wifi_ssid",
+                ACTIVE_WORK_AREA_NAME,
                 STATION_SERIAL,
             )
             and not isinstance(value, InstallationSelection)

@@ -1132,9 +1132,7 @@ async def test_native_route_controls_follow_the_passage_mowing_rule(
 
 
 @pytest.mark.asyncio
-async def test_active_work_area_progress_tracks_verified_systematic_mission(
-    tmp_path, monkeypatch
-):
+async def test_active_work_area_sensors_track_verified_mission(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
     entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
@@ -1144,6 +1142,7 @@ async def test_active_work_area_progress_tracks_verified_systematic_mission(
     current = (Command(5604, 16), b"")
     mission = U32.pack(12)
     pattern = (Command(5604, 13), mission)
+    name = (Command(5604, 7), mission)
     percentage = (Command(5604, 15), mission)
     subscribe = (Command(5604, 0), b"")
     monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
@@ -1152,7 +1151,7 @@ async def test_active_work_area_progress_tracks_verified_systematic_mission(
         coordinator.async_set_updated_data(await coordinator._async_update_data())
         entities = []
         await sensor.async_setup_entry(hass, entry, entities.extend)
-        assert not any(e.key == "active_work_area_progress" for e in entities)
+        assert not any(e.key.startswith("active_work_area_") for e in entities)
         assert current not in client.calls and subscribe not in client.calls
         client.values.update(
             {
@@ -1160,14 +1159,18 @@ async def test_active_work_area_progress_tracks_verified_systematic_mission(
                 activity: bytes([MowerActivity.MOWING]),
                 current: mission,
                 pattern: b"\x02",
+                name: "Jardín".encode("utf-16-le") + b"\0\0",
                 percentage: b"\x00",
                 subscribe: b"",
             }
         )
         coordinator.async_set_updated_data(await coordinator._async_update_data())
         progress = next(e for e in entities if e.key == "active_work_area_progress")
+        active = next(e for e in entities if e.key == "active_work_area_name")
         assert progress.available and progress.native_value == 0
         assert progress.extra_state_attributes == {"mission_id": 12}
+        assert active.available and active.native_value == "Jardín"
+        assert active.extra_state_attributes == {"mission_id": 12}
         assert client.calls.count(subscribe) == 1
         coordinator._async_on_event(Event(5604, 6, mission + b"\xff"))
         assert coordinator._event_refresh_task is None
@@ -1179,16 +1182,38 @@ async def test_active_work_area_progress_tracks_verified_systematic_mission(
         other = U32.pack(13)
         client.values[current] = other
         client.values[Command(5604, 13), other] = b"\x01"
+        client.values[Command(5604, 7), other] = "Orchard".encode("utf-16-le")
         coordinator._async_on_event(Event(5604, 5, other))
         await coordinator._event_refresh_task
         assert not progress.available and progress.extra_state_attributes is None
+        assert active.available and active.native_value == "Orchard"
+        assert active.extra_state_attributes == {"mission_id": 13}
+
+        # A name sampled for one mission must never carry over to another.
+        original_command = client.command
+
+        async def change_mission_after_name(command, payload=b""):
+            result = await original_command(command, payload)
+            if (command, payload) == name:
+                client.values[current] = other
+            return result
+
         client.values[current] = mission
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "command", change_mission_after_name)
+            coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert not active.available and active.extra_state_attributes is None
+        assert not progress.available
+
+        client.values[current] = mission
+        client.values[name] = b"\xff"
         coordinator.async_set_updated_data(await coordinator._async_update_data())
-        assert progress.available
+        assert progress.available and not active.available
         client.values[activity] = bytes([MowerActivity.CHARGING])
         coordinator.async_set_updated_data(await coordinator._async_update_data())
         assert not progress.available
         assert len([e for e in entities if e.key == progress.key]) == 1
+        assert len([e for e in entities if e.key == active.key]) == 1
     finally:
         await coordinator.async_shutdown()
         await hass.async_stop(force=True)

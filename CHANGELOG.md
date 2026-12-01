@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.71.0
+
+- The **Active work area** sensor shows the name and ID of the area being cut. It supports both random and systematic mowing on compatible firmware.
+- Home Assistant checks that the active area stayed the same during the Bluetooth read and clears the sensor when the mower stops cutting.
+
 ## v0.70.0
 
 - Add an **Active work area progress** sensor for dashboards and automations. It reports the percentage and area ID while the mower is cutting a systematic area.
