@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.70.0
+
+- Add an **Active work area progress** sensor for dashboards and automations. It reports the percentage and area ID while the mower is cutting a systematic area.
+- Bluetooth notifications trigger a fresh reading on compatible firmware. Home Assistant clears the reading when the mower changes to a random area or stops cutting.
+
 ## v0.69.0
 
 - See the mower's reported progress for a systematic work area in **Automower Maps → Mowing settings**. The percentage refreshes while the dialog is open.

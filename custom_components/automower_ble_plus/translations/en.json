@@ -940,6 +940,14 @@
       "blade_usage_time": {
         "name": "Blade usage time"
       },
+      "active_work_area_progress": {
+        "name": "Active work area progress",
+        "state_attributes": {
+          "mission_id": {
+            "name": "Work area ID"
+          }
+        }
+      },
       "active_fault": {
         "name": "Active fault",
         "state": {

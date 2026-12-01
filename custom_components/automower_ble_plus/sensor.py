@@ -49,6 +49,7 @@ from .reference_station import SCAN_OPTIONS
 from .schedule import WeeklySchedule
 from .station import STATION_SERIAL
 from .wire_test import WIRE_TEST_OPTIONS
+from .work_areas import ACTIVE_WORK_AREA_ID, ACTIVE_WORK_AREA_PROGRESS
 
 
 def _description(
@@ -226,6 +227,12 @@ async def async_setup_entry(
         {"planner_override": None},
         lambda key, _: PlannerOverrideSensor(entry.runtime_data, key),
     )
+    async_add_detected(
+        entry,
+        add_entities,
+        {ACTIVE_WORK_AREA_PROGRESS: None},
+        lambda key, _: WorkAreaProgressSensor(entry.runtime_data, key),
+    )
 
 
 class GlobalCuttingHeightSensor(MowerGlobalHeightEntity, SensorEntity):
@@ -343,6 +350,21 @@ class PlannerOverrideSensor(MowerEntity, SensorEntity):
             )
             if value is not None
         }
+
+
+class WorkAreaProgressSensor(MowerValueEntity, SensorEntity):
+    """Report progress for the systematic area currently being mowed."""
+
+    entity_description = _description(ACTIVE_WORK_AREA_PROGRESS, unit=PERCENTAGE)
+
+    @property
+    def native_value(self) -> int | None:
+        return self.value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int] | None:
+        mission_id = self.coordinator.data.get(ACTIVE_WORK_AREA_ID)
+        return {"mission_id": mission_id} if isinstance(mission_id, int) else None
 
 
 class MowerFaultSensor(MowerEntity, SensorEntity):

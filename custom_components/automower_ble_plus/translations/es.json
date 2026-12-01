@@ -940,6 +940,14 @@
       "blade_usage_time": {
         "name": "Tiempo de uso de las cuchillas"
       },
+      "active_work_area_progress": {
+        "name": "Progreso del área activa",
+        "state_attributes": {
+          "mission_id": {
+            "name": "ID del área de trabajo"
+          }
+        }
+      },
       "active_fault": {
         "name": "Avería activa",
         "state": {

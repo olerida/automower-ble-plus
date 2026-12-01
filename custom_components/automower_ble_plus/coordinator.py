@@ -295,6 +295,10 @@ from .wifi import (
 from .wire import Command, Event
 from .wire_test import WireTest, WireTestPhase, WireTestRoute
 from .work_areas import (
+    ACTIVE_WORK_AREA_ID,
+    ACTIVE_WORK_AREA_PROGRESS,
+    CURRENT_MISSION,
+    WORK_AREA_EVENTS,
     area_mowing_options,
     async_confirm_linked_area,
     async_confirm_schedulable_area,
@@ -305,6 +309,7 @@ from .work_areas import (
     async_get_work_area_status,
     async_get_work_areas,
     async_mission_ids,
+    async_read_active_work_area_progress,
     async_read_work_area_progress,
     async_require_work_area_capacity,
     async_reset_work_area_progress,
@@ -312,6 +317,7 @@ from .work_areas import (
     async_update_work_area,
     async_work_area_start_pattern,
     async_work_areas_available,
+    is_work_area_progress_update,
 )
 
 type MowerEntry = ConfigEntry[MowerCoordinator]
@@ -403,6 +409,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._calendar_time: int | None = None
         self._planner_refresh_pending = False
         self._statistics_refresh_pending = False
+        self._work_area_progress_refresh_pending = False
         self.wire_test: WireTest | None = None
         self._reference_scan: ReferenceScan | None = None
         self._reference_scan_task: asyncio.Task[None] | None = None
@@ -779,6 +786,13 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
         elif (
+            WORK_AREA_EVENTS in self._active_subscriptions
+            and (self.data or {}).get("activity") == MowerActivity.MOWING
+            and is_work_area_progress_update(event)
+        ):
+            self._work_area_progress_refresh_pending = True
+            self._async_schedule_event_refresh()
+        elif (
             event.family == GET_STATISTICS.family
             and event.event_id == 0
             and len(event.payload) == STATISTICS.size
@@ -848,6 +862,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._clock_refresh_pending
             or self._planner_refresh_pending
             or self._statistics_refresh_pending
+            or self._work_area_progress_refresh_pending
             or self._map_refresh_pending
             or self._connect_refresh_pending
             or self._epos_refresh_pending
@@ -898,7 +913,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         )
         self._statistics_refresh_pending = "total_running_time" in (self.data or {})
 
-    async def _async_subscribe_events(self) -> None:
+    async def _async_subscribe_events(self, *, active_work_area: bool = False) -> None:
         profile = self.firmware_profile
         commands = (
             (_MOWER_EVENTS, _CALENDAR_EVENTS, PLANNER_EVENTS)
@@ -907,6 +922,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         )
         if self.data and "appdrive_state" in self.data:
             commands += (APPDRIVE_EVENTS,)
+        if active_work_area:
+            commands += (WORK_AREA_EVENTS,)
         if (
             self._gps_tracking
             and self.data
@@ -1088,8 +1105,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         data.pop("planner_override", None)
                     except ValueError, MowerConnectionError:
                         data.pop("planner_override", None)
+                await self._async_refresh_active_work_area(data)
                 if self.client.is_connected():
-                    await self._async_subscribe_events()
+                    await self._async_subscribe_events(
+                        active_work_area=ACTIVE_WORK_AREA_PROGRESS in data
+                    )
                 data["message_events"] = int(
                     _MESSAGE_EVENTS in self._active_subscriptions
                 )
@@ -1154,6 +1174,28 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 return data
         except (MowerConnectionError, CommandRejected, ValueError) as err:
             raise UpdateFailed("Could not read the mower status") from err
+
+    async def _async_refresh_active_work_area(self, data: MowerData) -> None:
+        self._work_area_progress_refresh_pending = False
+        data.pop(ACTIVE_WORK_AREA_ID, None)
+        data.pop(ACTIVE_WORK_AREA_PROGRESS, None)
+        if (
+            data["state"] != MowerState.IN_OPERATION
+            or data["activity"] != MowerActivity.MOWING
+            or ACTIVE_WORK_AREA_PROGRESS in self._unsupported
+            or not self.client.is_connected()
+        ):
+            return
+        try:
+            current = await async_read_active_work_area_progress(self.client)
+        except CommandRejected as err:
+            if err.unsupported and err.command == CURRENT_MISSION:
+                self._unsupported.add(ACTIVE_WORK_AREA_PROGRESS)
+        except MowerConnectionError, ValueError, StructError:
+            LOGGER.debug("Could not read active work area progress")
+        else:
+            if current is not None:
+                data[ACTIVE_WORK_AREA_ID], data[ACTIVE_WORK_AREA_PROGRESS] = current
 
     async def _read(self, reading: Reading) -> int:
         return reading.decode(

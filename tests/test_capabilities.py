@@ -1132,6 +1132,69 @@ async def test_native_route_controls_follow_the_passage_mowing_rule(
 
 
 @pytest.mark.asyncio
+async def test_active_work_area_progress_tracks_verified_systematic_mission(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    state = (Command(4586, 2), b"")
+    activity = (Command(4586, 3), b"")
+    current = (Command(5604, 16), b"")
+    mission = U32.pack(12)
+    pattern = (Command(5604, 13), mission)
+    percentage = (Command(5604, 15), mission)
+    subscribe = (Command(5604, 0), b"")
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        assert not any(e.key == "active_work_area_progress" for e in entities)
+        assert current not in client.calls and subscribe not in client.calls
+        client.values.update(
+            {
+                state: bytes([MowerState.IN_OPERATION]),
+                activity: bytes([MowerActivity.MOWING]),
+                current: mission,
+                pattern: b"\x02",
+                percentage: b"\x00",
+                subscribe: b"",
+            }
+        )
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        progress = next(e for e in entities if e.key == "active_work_area_progress")
+        assert progress.available and progress.native_value == 0
+        assert progress.extra_state_attributes == {"mission_id": 12}
+        assert client.calls.count(subscribe) == 1
+        coordinator._async_on_event(Event(5604, 6, mission + b"\xff"))
+        assert coordinator._event_refresh_task is None
+        client.values[percentage] = b"\x48"
+        coordinator._async_on_event(Event(5604, 6, mission + b"\x28"))
+        await coordinator._event_refresh_task
+        assert progress.native_value == 72
+
+        other = U32.pack(13)
+        client.values[current] = other
+        client.values[Command(5604, 13), other] = b"\x01"
+        coordinator._async_on_event(Event(5604, 5, other))
+        await coordinator._event_refresh_task
+        assert not progress.available and progress.extra_state_attributes is None
+        client.values[current] = mission
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert progress.available
+        client.values[activity] = bytes([MowerActivity.CHARGING])
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert not progress.available
+        assert len([e for e in entities if e.key == progress.key]) == 1
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_planner_event_updates_named_restriction_and_keeps_raw_code(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

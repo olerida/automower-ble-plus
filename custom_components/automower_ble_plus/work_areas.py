@@ -20,7 +20,7 @@ from .indexed import async_indexed_page, decode_name, encode_name
 from .mapfiles import MapKind, async_verify_mowing_area
 from .schedule import async_get_schedule
 from .transport import AutomowerClient, CommandRejected, MowerConnectionError
-from .wire import Command
+from .wire import Command, Event
 
 _AVAILABLE = Command(5604, 20)
 _COUNT = Command(5604, 2)
@@ -37,7 +37,10 @@ _SET_NAME = Command(5604, 8)
 _SET_ENABLED = Command(5604, 32)
 _GET_MOWING_AREA = Command(5604, 11)
 _SET_MOWING_AREA = Command(5604, 12)
-_CURRENT_MISSION = Command(5604, 16)
+CURRENT_MISSION = Command(5604, 16)
+WORK_AREA_EVENTS = Command(5604, 0)
+ACTIVE_WORK_AREA_PROGRESS = "active_work_area_progress"
+ACTIVE_WORK_AREA_ID = "active_work_area_id"
 _PROGRESS = Command(5604, 15)
 _CLEAR_PROGRESS = Command(5604, 28)
 _WORK_AREA_STATUS = {
@@ -408,7 +411,7 @@ async def async_get_work_area_status(
         return {"available": False}
     result: dict = {"available": True}
     try:
-        current = U32.unpack(await client.command(_CURRENT_MISSION))[0]
+        current = U32.unpack(await client.command(CURRENT_MISSION))[0]
     except CommandRejected as err:
         if not err.unsupported:
             raise
@@ -453,6 +456,35 @@ async def async_read_work_area_progress(
             raise
         return None
     return progress if progress <= 100 else None
+
+
+def is_work_area_progress_update(event: Event) -> bool:
+    """Recognize events that may change the current progress reading."""
+    return event.family == WORK_AREA_EVENTS.family and (
+        (event.event_id == 5 and len(event.payload) == U32.size)
+        or (
+            event.event_id == 6
+            and len(event.payload) == U32.size + U8.size
+            and event.payload[-1] <= 100
+        )
+    )
+
+
+async def async_read_active_work_area_progress(
+    client: AutomowerClient,
+) -> tuple[int, int] | None:
+    """Read systematic progress and verify that the active area stayed the same."""
+    mission = await client.command(CURRENT_MISSION)
+    mission_id = U32.unpack(mission)[0]
+    if (
+        mission_id == 0xFFFFFFFF
+        or U8.unpack(await client.command(_TYPE, mission))[0] != 2
+    ):
+        return None
+    progress = await async_read_work_area_progress(client, mission_id)
+    if progress is None or await client.command(CURRENT_MISSION) != mission:
+        return None
+    return mission_id, progress
 
 
 async def async_reset_work_area_progress(
