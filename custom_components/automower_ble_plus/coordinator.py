@@ -143,6 +143,7 @@ from .features import (
 from .firmware import FirmwareProfile, get_firmware_profile
 from .fota import (
     FIRMWARE_TARGETS,
+    FIRMWARE_UPDATE_REQUIRED,
     FirmwareStatus,
     UpdatePhase,
     async_read_firmware_status,
@@ -352,6 +353,7 @@ _MOWER_EVENTS = Command(4586, 7)
 _MOWER_STATUS_READINGS = {
     **FAULT_READINGS,
     "mower_inactive_reason": Reading(Command(4586, 19), U8),
+    FIRMWARE_UPDATE_REQUIRED: Reading(Command(4698, 20), U8),
 }
 _INACTIVE_REASON_UPDATED = 5
 _MESSAGE_EVENTS = Command(4730, 4)
@@ -1093,7 +1095,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     if key in self._unsupported:
                         continue
                     try:
-                        data[key] = await self._read(reading)
+                        value = await self._read(reading)
+                        if key == FIRMWARE_UPDATE_REQUIRED and value not in (0, 1):
+                            raise ValueError("Invalid firmware update requirement")
+                        data[key] = value
                     except CommandRejected as err:
                         if err.unsupported:
                             self._unsupported.add(key)

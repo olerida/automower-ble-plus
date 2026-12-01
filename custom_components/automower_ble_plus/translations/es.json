@@ -452,6 +452,9 @@
       }
     },
     "binary_sensor": {
+      "firmware_update_required": {
+        "name": "Actualización de firmware obligatoria"
+      },
       "appdrive_remote_control": {
         "name": "Control remoto de appDrive"
       },

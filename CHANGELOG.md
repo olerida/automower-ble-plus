@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.74.0
+
+- **Firmware update required** shows when the mower reports that an update is mandatory. The warning can appear before an update package is ready to install.
+
 ## v0.73.0
 
 - The **Reason for inactivity** sensor shows when a compatible mower is planning its route or searching for satellites.

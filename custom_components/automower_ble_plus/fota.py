@@ -7,6 +7,8 @@ from .features import GET_FIRMWARE, U8, Reading
 from .transport import AutomowerClient, CommandRejected
 from .wire import Command
 
+FIRMWARE_UPDATE_REQUIRED = "firmware_update_required"
+
 
 class UpdatePhase(IntEnum):
     """Firmware update phases shared by the mower and charging station."""

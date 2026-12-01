@@ -4240,6 +4240,52 @@ async def test_connect_module_controls_follow_module_and_pin_capabilities(
 
 
 @pytest.mark.asyncio
+async def test_required_firmware_alert_uses_the_mower_flag(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    required = (Command(4698, 20), b"")
+    client.values.update(
+        {
+            required: b"\x02",
+            (Command(5296, 1), b""): b"\x01",
+            (Command(5296, 6), b""): b"\x01",
+        }
+    )
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        signals = []
+        updates = []
+        await binary_sensor.async_setup_entry(hass, entry, signals.extend)
+        await update.async_setup_entry(hass, entry, updates.extend)
+        await coordinator.async_refresh_optional()
+        (updater,) = updates
+        assert not updater.has_update
+        assert not any(signal.key == "firmware_update_required" for signal in signals)
+
+        client.values[required] = b"\x01"
+        await coordinator.async_refresh()
+        required_sensor = next(
+            signal for signal in signals if signal.key == "firmware_update_required"
+        )
+        assert required_sensor.available and required_sensor.is_on
+        assert not updater.has_update
+
+        client.values[required] = b""
+        await coordinator.async_refresh()
+        assert not required_sensor.available
+        client.values[required] = b"\x00"
+        await coordinator.async_refresh()
+        assert required_sensor.available and required_sensor.is_on is False
+        assert (Command(5296, 10), b"") not in client.calls
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("key", "family", "state_id", "version_id", "check_id", "install_id", "installed"),
     [

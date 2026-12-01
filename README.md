@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.74** · See when the mower requires a firmware update, even before a package is ready.
 - **v0.73** · See when a compatible mower is planning its route or searching for satellites.
 - **v0.72** · Distinguish charging, parking and other mower activities in dashboards and automations.
 - **v0.71** · See the name of the active work area for random and systematic mowing.
