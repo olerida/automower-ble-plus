@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.78.0
+
+- **Mower operating mode** shows the selected mode by name, including Automatic, Secondary area, Park and Maintenance point where supported.
+- Bluetooth notifications trigger a new mode reading. Automations can continue using the numeric **Operation mode** sensor.
+
 ## v0.77.0
 
 - On compatible mowers, the **Cellular modem enabled** sensor reports the modem's own state. The **Enable cellular modem** button turns it on over Bluetooth and verifies the result.

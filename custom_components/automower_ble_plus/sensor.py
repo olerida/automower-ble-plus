@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from automower_ble.protocol import MowerActivity, MowerState
+from automower_ble.protocol import ModeOfOperation, MowerActivity, MowerState
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -239,6 +239,14 @@ async def async_setup_entry(
     async_add_detected(
         entry,
         add_entities,
+        {"operation_mode": None},
+        lambda _, __: MowerOperatingModeSensor(
+            entry.runtime_data, "mower_operating_mode"
+        ),
+    )
+    async_add_detected(
+        entry,
+        add_entities,
         {"mower_inactive_reason": None},
         lambda key, _: MowerInactiveReasonSensor(entry.runtime_data, key),
     )
@@ -333,6 +341,29 @@ class MowerActivitySensor(MowerEntity, SensorEntity):
             "controller_state_code": state,
             "activity_code": activity,
         }
+
+
+class MowerOperatingModeSensor(MowerEntity, SensorEntity):
+    """Translate the selected operating mode for dashboards and automations."""
+
+    entity_description = _description(
+        "mower_operating_mode",
+        SensorDeviceClass.ENUM,
+        options=(*(mode.name.lower() for mode in ModeOfOperation), "unrecognized"),
+    )
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> str | None:
+        mode = self.coordinator.data.get("operation_mode")
+        if not isinstance(mode, int):
+            return None
+        if mode in ModeOfOperation:
+            return ModeOfOperation(mode).name.lower()
+        return "unrecognized"
 
 
 class MowerInactiveReasonSensor(MowerValueEntity, SensorEntity):

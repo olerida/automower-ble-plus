@@ -1228,6 +1228,46 @@ async def test_mower_activity_sensor_distinguishes_420_states(tmp_path, monkeypa
 
 
 @pytest.mark.asyncio
+async def test_mower_mode_event_updates_named_and_numeric_sensors(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    mode = (Command(4586, 1), b"")
+    client.values[Command(4586, 7), b""] = b""
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        detected = {entity.key: entity for entity in entities}
+        named = detected["mower_operating_mode"]
+        numeric = detected["operation_mode"]
+        assert named.native_value == "auto" and numeric.native_value == 0
+        assert named.unique_id != numeric.unique_id
+
+        coordinator._async_on_event(Event(4586, 0, b"\x00\x02"))
+        assert coordinator._event_refresh_task is None
+        client.values[mode] = b"\x02"
+        coordinator._async_on_event(Event(4586, 0, b"\x01"))
+        await coordinator._event_refresh_task
+        assert named.native_value == "home" and numeric.native_value == 2
+
+        client.values[mode] = b"\xff"
+        await coordinator.async_refresh()
+        assert named.native_value == "unrecognized" and numeric.native_value == 255
+        client.values[mode] = b""
+        await coordinator.async_refresh()
+        assert not named.available and not numeric.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("capable", [True, False])
 async def test_mower_inactive_reason_requires_ble_support(
     tmp_path, monkeypatch, capable

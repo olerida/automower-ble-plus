@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.78** · Follow the mower's selected operating mode by name in dashboards and automations.
 - **v0.77** · Check and enable the cellular modem over Bluetooth on compatible mowers.
 - **v0.76** · See the mower's reported next start in the **Mowing and parking** menu.
 - **v0.75** · Park until the next scheduled start, park indefinitely or resume the schedule from an automation.
@@ -110,6 +111,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - **Active work area progress** appears in Home Assistant after the mower reports its first valid percentage while cutting a systematic area. Its `mission_id` attribute identifies the area. [Home Assistant sensor entities](https://contributors.home-assistant.io/core/entities/sensor/)
 - **Active work area** shows the name and `mission_id` while a compatible mower cuts a named area, including areas with random mowing.
 - **Mower activity** distinguishes charging from parking and departure from cutting, including on the Automower 420. The `controller_state` attribute reports conditions such as `paused` and `restricted` alongside the activity.
+- **Mower operating mode** shows the configured mode, such as **Automatic**, **Secondary area** or **Park**. The numeric **Operation mode** sensor remains available for automations that use the protocol code.
 - **Reason for inactivity** reports route planning and satellite search on firmware that provides the information over Bluetooth. The sensor clears the reason when the mower reports no temporary inactivity. [Husqvarna EPOS signal troubleshooting](https://www.husqvarna.com/uk/support/why-does-automower-keep-stopping-epos-wire-free-signal-issues-ka-70353/)
 - Select an enabled random work area with charging station access and choose a **Mowing duration** of 3, 6 or 12 hours. This also works with compatible wired AIM areas. Automations can include `map_context` and the linked `mission_id` in `mow_for` to verify the selected area before starting. [Husqvarna guide to selecting work areas](https://www.husqvarna.com/uk/support/automower-robotic-lawn-mower-not-following-scheduled-cutting-times-ka-01506/)
 - For an EPOS work area without a transport path, place the mower in the area, open **Mowing settings** and confirm the start. Random areas offer **Mow secondary area** and run until the battery runs low. Systematic areas offer **Mow area until complete**. Return the mower to the charging station after the session. [Husqvarna EPOS secondary areas](https://www.husqvarna.com/ca-en/support/how-to-set-up-and-mow-a-secondary-area-in-an-automower-wire-free-installation-ka-70410/)

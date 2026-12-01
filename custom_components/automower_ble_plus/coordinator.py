@@ -356,9 +356,11 @@ _START_SPOT_CUTTING = Command(4710, 7)
 _MOWER_EVENTS = Command(4586, 7)
 _MOWER_STATUS_READINGS = {
     **FAULT_READINGS,
+    "operation_mode": READINGS["operation_mode"],
     "mower_inactive_reason": Reading(Command(4586, 19), U8),
     FIRMWARE_UPDATE_REQUIRED: Reading(Command(4698, 20), U8),
 }
+_MOWER_MODE_UPDATED = 0
 _INACTIVE_REASON_UPDATED = 5
 _MESSAGE_EVENTS = Command(4730, 4)
 _CALENDAR_EVENTS = Command(4690, 0)
@@ -859,9 +861,17 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         elif (
             event.family == _MOWER_EVENTS.family
             and _MOWER_EVENTS in self._active_subscriptions
-            and event.event_id == _INACTIVE_REASON_UPDATED
             and len(event.payload) == U8.size
-            and "mower_inactive_reason" not in self._unsupported
+            and (
+                (
+                    event.event_id == _MOWER_MODE_UPDATED
+                    and "operation_mode" not in self._unsupported
+                )
+                or (
+                    event.event_id == _INACTIVE_REASON_UPDATED
+                    and "mower_inactive_reason" not in self._unsupported
+                )
+            )
         ):
             self._async_schedule_event_refresh()
 
@@ -1395,7 +1405,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         probes.extend(
             (key, reading)
             for key, reading in READINGS.items()
-            if key not in setting_keys
+            if key not in setting_keys and key not in _MOWER_STATUS_READINGS
         )
         probes.extend(
             (

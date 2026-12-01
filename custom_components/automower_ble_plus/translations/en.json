@@ -985,6 +985,17 @@
           }
         }
       },
+      "mower_operating_mode": {
+        "name": "Mower operating mode",
+        "state": {
+          "auto": "Automatic",
+          "manual": "Secondary area",
+          "home": "Park",
+          "demo": "Demonstration",
+          "poi": "Maintenance point",
+          "unrecognized": "Unrecognized mode"
+        }
+      },
       "mower_inactive_reason": {
         "name": "Reason for inactivity",
         "state": {
