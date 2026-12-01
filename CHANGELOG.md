@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.77.0
+
+- On compatible mowers, the **Cellular modem enabled** sensor reports the modem's own state. The **Enable cellular modem** button turns it on over Bluetooth and verifies the result.
+
 ## v0.76.0
 
 - **Configure → Mowing and parking** shows the upcoming start reported by the mower over Bluetooth, in the mower's time zone.

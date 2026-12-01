@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.77** · Check and enable the cellular modem over Bluetooth on compatible mowers.
 - **v0.76** · See the mower's reported next start in the **Mowing and parking** menu.
 - **v0.75** · Park until the next scheduled start, park indefinitely or resume the schedule from an automation.
 - **v0.74** · See when the mower requires a firmware update, even before a package is ready.
@@ -90,6 +91,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - **Change PIN** appears under **Configure** when the firmware is identified and the mower confirms the operator session. Enter the current PIN and enter the new PIN twice. Home Assistant saves the new PIN when the mower confirms the change. If the operation is interrupted, check which PIN the mower accepts and complete reauthentication in Home Assistant. [Husqvarna PIN guide](https://www.husqvarna.com/uk/support/husqvarna-self-service/how-to-change-or-recover-the-automower-pin-code-ka-70291/)
 - On models that report Wi-Fi support, open **Configure → Wi-Fi networks** to scan from the mower, join a network or manage saved networks. The mower saves the credentials and confirms the connection over Bluetooth. Its device page also shows a Wi-Fi switch, connection status and signal strength.
 - When the mower reports an **Automower Connect** module, Home Assistant shows its status, SIM errors and signal strength as a percentage. On a 420, configure the mower PIN to enable or disable the module from the device page. Firmware that accepts the change without an extra PIN exposes the switch when the module is detected.
+- When a mower exposes its cellular modem separately, **Cellular modem enabled** shows its state. Press **Enable cellular modem** on the device page to turn it on. The mower confirms the new state over Bluetooth. [Husqvarna mobile connectivity guide](https://www.husqvarna.com/uk/support/connect-and-control-automower-with-the-automower-connect-app-ka-01272/)
 - **Schedule override** shows whether a mowing or parking override is active. Its attributes include the requested duration and the work area ID when the firmware reports it.
 - Use **Resume schedule** to clear a temporary override and tell the mower to follow its weekly schedule. **Park until further notice**, the lawn mower's **Dock** control, and the `park_for` action send the full parking sequence over Bluetooth. [Husqvarna operating modes](https://www-static-nw.husqvarna.com/hbd/tdrdownload/v2/pub000004636/doc000018747/OM/ipMm82Ta76DqU9IfbFEsNaJhpo4?httproute=True)
 - Automations can target the lawn mower entity with `automower_ble_plus.park_until_next_start`, `automower_ble_plus.park_indefinitely` or `automower_ble_plus.resume_schedule`. Parking until the next start requires at least one interval in the mower's current schedule. [Home Assistant automation actions](https://www.home-assistant.io/docs/automation/action/)

@@ -12,6 +12,7 @@ from .wire import Command, Event
 CONNECT_EVENTS = (Command(CONNECT_FAMILY, 12), Command(CONNECT_FAMILY, 13))
 CONNECT_STATE_KEY = "automower_connect_state"
 CONNECT_SIGNAL_KEY = "automower_connect_signal_strength"
+CELLULAR_MODEM_ENABLED = "cellular_modem_enabled"
 CONNECT_STATUS_KEYS = frozenset(
     {CONNECT_ENABLED_KEY, CONNECT_STATE_KEY, CONNECT_SIGNAL_KEY}
 )
@@ -34,6 +35,9 @@ _STATE = Reading(Command(CONNECT_FAMILY, 7), U8)
 _SIGNAL = Reading(Command(CONNECT_FAMILY, 8), U8)
 _GET_STATUS = Command(CONNECT_FAMILY, 10)
 _STATUS = Struct("<BB")
+_MODEM_AVAILABLE = Reading(Command(4948, 2), U8)
+_MODEM_ENABLED = Reading(Command(4948, 24), U8)
+_ENABLE_MODEM = Command(4948, 25)
 
 
 def is_connect_update(event: Event) -> bool:
@@ -79,6 +83,25 @@ async def async_read_connect_module(client: AutomowerClient) -> dict[str, int]:
     if signal is not None and signal <= 100:
         result[CONNECT_SIGNAL_KEY] = signal
     return result
+
+
+async def async_read_cellular_modem(client: AutomowerClient) -> int | None:
+    """Read the hardware modem state after checking its availability."""
+    if await _async_read(client, _MODEM_AVAILABLE) != 1:
+        return None
+    enabled = await _async_read(client, _MODEM_ENABLED)
+    return enabled if enabled in (0, 1) else None
+
+
+async def async_enable_cellular_modem(client: AutomowerClient) -> None:
+    """Enable an available cellular modem and verify the stored state."""
+    enabled = await async_read_cellular_modem(client)
+    if enabled is None:
+        raise ValueError("The mower does not report an available cellular modem")
+    if enabled == 0:
+        await client.command(_ENABLE_MODEM, b"\x01")
+        if await _async_read(client, _MODEM_ENABLED) != 1:
+            raise ValueError("The mower did not confirm enabling the cellular modem")
 
 
 async def async_request_connect_pairing_code(client: AutomowerClient) -> str:

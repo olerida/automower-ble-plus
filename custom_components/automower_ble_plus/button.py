@@ -8,6 +8,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .appdrive import APPDRIVE_MANOEUVRES, AppDriveManoeuvre
+from .connect_module import CELLULAR_MODEM_ENABLED
 from .coordinator import MowerCoordinator, MowerEntry
 from .entity import MowerEntity, MowerValueEntity, async_add_detected
 from .fota import FIRMWARE_TARGETS, UpdatePhase
@@ -21,6 +22,14 @@ async def async_setup_entry(
     add_entities(
         AutomowerButton(entry.runtime_data, key)
         for key in ("resume_schedule", "park_indefinitely")
+    )
+    async_add_detected(
+        entry,
+        add_entities,
+        {CELLULAR_MODEM_ENABLED: None},
+        lambda _, __: EnableCellularModemButton(
+            entry.runtime_data, "enable_cellular_modem"
+        ),
     )
     profile = entry.runtime_data.firmware_profile
     if profile and profile.spot_cut_trigger:
@@ -189,6 +198,16 @@ class AutomowerButton(MowerEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_mower_action(self.key)
+
+
+class EnableCellularModemButton(AutomowerButton):
+    """Offer the pairing workflow's modem activation when it is off."""
+
+    @property
+    def available(self) -> bool:
+        return (
+            super().available and self.coordinator.data.get(CELLULAR_MODEM_ENABLED) == 0
+        )
 
 
 class SpotCutButton(MowerValueEntity, ButtonEntity):

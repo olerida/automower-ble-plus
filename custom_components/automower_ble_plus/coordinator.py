@@ -58,11 +58,14 @@ from .appdrive import (
     drive_payload,
 )
 from .connect_module import (
+    CELLULAR_MODEM_ENABLED,
     CONNECT_AVAILABLE,
     CONNECT_ENABLED,
     CONNECT_EVENTS,
     CONNECT_STATUS_KEYS,
     REMOVE_CONNECT_PAIRINGS,
+    async_enable_cellular_modem,
+    async_read_cellular_modem,
     async_read_connect_module,
     async_request_connect_pairing_code,
     is_connect_update,
@@ -1412,6 +1415,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 ("aim", None),
                 ("wifi", None),
                 ("connect_module", None),
+                (CELLULAR_MODEM_ENABLED, None),
                 ("appdrive", None),
             )
         )
@@ -1529,6 +1533,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         await self._async_refresh_appdrive(values)
                     elif key == "connect_module":
                         await self._async_refresh_connect_module(values)
+                    elif key == CELLULAR_MODEM_ENABLED:
+                        modem_enabled = await async_read_cellular_modem(self.client)
+                        if modem_enabled is None:
+                            values.pop(key, None)
+                        else:
+                            values[key] = modem_enabled
                     elif key == "position":
                         await self._async_refresh_gps(values)
                     elif key == "gps_navigation_status":
@@ -2803,6 +2813,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     await self._async_park()
                 elif action == "park_at_point_of_interest":
                     await self._async_park_at_point_of_interest()
+                elif action == "enable_cellular_modem":
+                    if CELLULAR_MODEM_ENABLED not in self.data:
+                        raise ValueError("This mower has no detected cellular modem")
+                    await async_enable_cellular_modem(self.client)
+                    self._connect_refresh_pending = True
+                    self.async_set_updated_data(
+                        {**self.data, CELLULAR_MODEM_ENABLED: 1}
+                    )
                 elif action == "reset_blade_usage":
                     await self._async_reset_blade_usage()
                 elif action == "recenter_geofence":

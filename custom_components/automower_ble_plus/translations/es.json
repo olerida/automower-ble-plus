@@ -375,6 +375,9 @@
   },
   "entity": {
     "button": {
+      "enable_cellular_modem": {
+        "name": "Activar módem móvil"
+      },
       "appdrive_undock": {
         "name": "Salir de la base con appDrive"
       },
@@ -452,6 +455,9 @@
       }
     },
     "binary_sensor": {
+      "cellular_modem_enabled": {
+        "name": "Módem móvil activado"
+      },
       "firmware_update_required": {
         "name": "Actualización de firmware obligatoria"
       },

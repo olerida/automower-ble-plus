@@ -4284,6 +4284,65 @@ async def test_connect_module_controls_follow_module_and_pin_capabilities(
 
 
 @pytest.mark.asyncio
+async def test_cellular_modem_activation_requires_live_availability(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    available = (Command(4948, 2), b"")
+    enabled = (Command(4948, 24), b"")
+    activate = (Command(4948, 25), b"\x01")
+    send = client.command
+    store = False
+
+    async def command(operation, payload=b""):
+        if (operation, payload) != activate:
+            return await send(operation, payload)
+        client.calls.append(activate)
+        if store:
+            client.values[enabled] = b"\x01"
+        return b""
+
+    monkeypatch.setattr(client, "command", command)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await button.async_setup_entry(hass, entry, entities.extend)
+        await binary_sensor.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        assert not any("cellular_modem" in entity.key for entity in entities)
+        assert enabled not in client.calls
+
+        client.values.update({available: b"\x01", enabled: b"\x00"})
+        await coordinator.async_refresh_optional()
+        activate_button = next(e for e in entities if e.key == "enable_cellular_modem")
+        status = next(e for e in entities if e.key == "cellular_modem_enabled")
+        assert activate_button.available and status.is_on is False
+
+        client.values[available] = b"\x00"
+        with pytest.raises(HomeAssistantError, match="available cellular modem"):
+            await activate_button.async_press()
+        assert activate not in client.calls
+
+        client.values[available] = b"\x01"
+        with pytest.raises(HomeAssistantError, match="did not confirm"):
+            await activate_button.async_press()
+        assert status.is_on is False
+
+        store = True
+        await activate_button.async_press()
+        assert status.is_on and not activate_button.available
+        await activate_button.async_press()
+        assert client.calls.count(activate) == 2
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_required_firmware_alert_uses_the_mower_flag(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

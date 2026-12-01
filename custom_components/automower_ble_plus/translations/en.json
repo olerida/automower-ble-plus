@@ -375,6 +375,9 @@
   },
   "entity": {
     "button": {
+      "enable_cellular_modem": {
+        "name": "Enable cellular modem"
+      },
       "appdrive_undock": {
         "name": "Undock with appDrive"
       },
@@ -452,6 +455,9 @@
       }
     },
     "binary_sensor": {
+      "cellular_modem_enabled": {
+        "name": "Cellular modem enabled"
+      },
       "firmware_update_required": {
         "name": "Firmware update required"
       },
