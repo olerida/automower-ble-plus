@@ -1708,6 +1708,24 @@
         }
       }
     },
+    "get_map_work_area_progress": {
+      "name": "Leer el progreso del área del mapa",
+      "description": "Lee el porcentaje actual del área de corte sistemático seleccionada.",
+      "fields": {
+        "mission_id": {
+          "name": "ID del área de trabajo",
+          "description": "ID devuelto por Leer ajustes de corte del área del mapa."
+        },
+        "feature_id": {
+          "name": "ID del elemento",
+          "description": "ID del área devuelto por Leer elementos del mapa."
+        },
+        "expected_installation_id": {
+          "name": "ID de la instalación",
+          "description": "ID de la instalación devuelto por Leer elementos del mapa cuando esté disponible."
+        }
+      }
+    },
     "set_map_work_area_mowing": {
       "name": "Cambiar ajuste de corte del área del mapa",
       "description": "Guarda un ajuste para el área de trabajo verificada.",

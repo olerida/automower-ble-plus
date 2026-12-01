@@ -41,7 +41,6 @@ _CURRENT_MISSION = Command(5604, 16)
 _PROGRESS = Command(5604, 15)
 _CLEAR_PROGRESS = Command(5604, 28)
 _WORK_AREA_STATUS = {
-    "progress_percent": Reading(_PROGRESS, U8),
     "last_completed_epoch_seconds": Reading(Command(5604, 14), U32),
     "last_abandoned_epoch_seconds": Reading(Command(5604, 36), U32),
     "last_scheduled_start_epoch_seconds": Reading(Command(5604, 44), U32),
@@ -427,6 +426,8 @@ async def async_get_work_area_status(
             return result
         raise
     result.update(mission_id=area, name=name)
+    if (progress := await async_read_work_area_progress(client, area)) is not None:
+        result["progress_percent"] = progress
     for key, reading in _WORK_AREA_STATUS.items():
         try:
             value = reading.decode(await client.command(reading.command, identity))
@@ -434,11 +435,24 @@ async def async_get_work_area_status(
             if err.unsupported:
                 continue
             raise
-        if (key == "progress_percent" and value <= 100) or (
-            key != "progress_percent" and value not in (0, 0xFFFFFFFF)
-        ):
+        if value not in (0, 0xFFFFFFFF):
             result[key] = value
     return result
+
+
+async def async_read_work_area_progress(
+    client: AutomowerClient, mission_id: int
+) -> int | None:
+    """Read a percentage when the mower reports progress for this mission."""
+    try:
+        progress = Reading(_PROGRESS, U8).decode(
+            await client.command(_PROGRESS, U32.pack(mission_id))
+        )
+    except CommandRejected as err:
+        if not err.unsupported and err.result != ResponseResult.NOT_AVAILABLE:
+            raise
+        return None
+    return progress if progress <= 100 else None
 
 
 async def async_reset_work_area_progress(

@@ -1708,6 +1708,24 @@
         }
       }
     },
+    "get_map_work_area_progress": {
+      "name": "Read map work area progress",
+      "description": "Read the current percentage for the verified systematic work area.",
+      "fields": {
+        "mission_id": {
+          "name": "Work area ID",
+          "description": "ID from Read map work area mowing settings."
+        },
+        "feature_id": {
+          "name": "Map feature ID",
+          "description": "Feature ID of the work area returned by Read map features."
+        },
+        "expected_installation_id": {
+          "name": "Installation ID",
+          "description": "Installation ID returned by Read map features when available."
+        }
+      }
+    },
     "set_map_work_area_mowing": {
       "name": "Change map work area mowing setting",
       "description": "Save one setting for the verified work area.",

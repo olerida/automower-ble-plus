@@ -2,6 +2,7 @@ const DOMAIN = "automower_ble_plus";
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_SECONDS = 86400;
 const DRAFT_LIFETIME_MS = 3 * DAY_SECONDS * 1000;
+const MOWING_PROGRESS_INTERVAL_MS = 20_000;
 const LINE_TYPES = new Set(["transport_path", "poi_path", "charging_station"]);
 const COLORS = {
   work_area: "#287750",
@@ -41,6 +42,7 @@ const COPY = {
     mowUntilComplete: "Mow area until complete", mowingRequested: "Mowing requested for this area.",
     mowSecondary: "Mow secondary area", startMowing: "Start mowing",
     mowDuration: "Mowing duration", hours: "hours",
+    mowingProgress: "Mowing progress", progressUnavailable: "Mowing progress unavailable",
     noTransport: "No transport path to this area",
     moveToSecondary: "Place the mower inside this area before starting. Return it to the charging station when mowing ends.",
     secondaryUntilBattery: "The mower will cut until the battery runs low.",
@@ -103,6 +105,7 @@ const COPY = {
     mowUntilComplete: "Segar el área hasta completarla", mowingRequested: "Se ha solicitado el corte de esta área.",
     mowSecondary: "Segar área secundaria", startMowing: "Empezar a segar",
     mowDuration: "Duración del corte", hours: "horas",
+    mowingProgress: "Progreso del corte", progressUnavailable: "Progreso del corte no disponible",
     noTransport: "El área no tiene camino de transporte",
     moveToSecondary: "Coloca el cortacésped dentro del área antes de empezar. Llévalo de vuelta a la estación de carga cuando termine.",
     secondaryUntilBattery: "El cortacésped segará hasta que quede poca batería.",
@@ -401,6 +404,10 @@ class AutomowerMaps extends HTMLElement {
         <dialog id="mowing-dialog" aria-labelledby="mowing-title">
           <form id="mowing-form">
             <h2 id="mowing-title"></h2>
+            <div id="mowing-progress" hidden>
+              <p id="mowing-progress-label" role="status"></p>
+              <progress id="mowing-progress-bar" max="100" aria-labelledby="mowing-progress-label"></progress>
+            </div>
             <p id="mowing-empty" data-text="mowingEmpty" hidden></p>
             <div id="mowing-fields" hidden>
               <label><span data-text="mowingSetting"></span><select id="mowing-setting"></select></label>
@@ -503,6 +510,7 @@ class AutomowerMaps extends HTMLElement {
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
+    ui["mowing-dialog"].addEventListener("close", () => clearTimeout(this.mowingProgressTimer));
     ui["mow-for"].addEventListener("click", () =>
       this._startMappedMowing({minutes: Number(ui["mow-duration"].value)}));
     ui["mow-until-complete"].addEventListener("click", () => {
@@ -584,6 +592,7 @@ class AutomowerMaps extends HTMLElement {
 
   disconnectedCallback() {
     this.observer.disconnect();
+    clearTimeout(this.mowingProgressTimer);
     this.loadedConnection = null;
     this.sequence = (this.sequence || 0) + 1;
   }
@@ -1220,6 +1229,7 @@ class AutomowerMaps extends HTMLElement {
       this._showMowing(snapshot);
       this.ui["mowing-result"].hidden = true;
       this.ui["mowing-dialog"].showModal();
+      this._scheduleMowingProgress();
       this._status();
     } catch (error) {
       if (this.isConnected && sequence === this.sequence) this._status(error.message || this.copy.failed, true);
@@ -1234,6 +1244,8 @@ class AutomowerMaps extends HTMLElement {
   _showMowing(snapshot, previousKey) {
     const ui = this.ui;
     this.mowingSnapshot = snapshot;
+    ui["mowing-progress"].hidden = !Number.isInteger(snapshot.progress_percent);
+    this._showMowingProgress(snapshot.progress_percent);
     ui["mowing-title"].textContent = `${this.copy.mowingSettings} · ${snapshot.name}`;
     const keys = snapshot.editable.includes("mowing_pattern_preset")
       ? snapshot.editable.filter(key => key !== "mowing_pattern") : snapshot.editable;
@@ -1252,6 +1264,44 @@ class AutomowerMaps extends HTMLElement {
     if (keys.includes(previousKey)) ui["mowing-setting"].value = previousKey;
     if (keys.length) this._renderMowingValue();
     else ui["mowing-value"].replaceChildren();
+  }
+
+  _showMowingProgress(value) {
+    const bar = this.ui["mowing-progress-bar"];
+    const available = Number.isInteger(value);
+    bar.hidden = !available;
+    if (available) bar.value = value;
+    this.ui["mowing-progress-label"].textContent = available
+      ? `${this.copy.mowingProgress} · ${value}%` : this.copy.progressUnavailable;
+  }
+
+  _scheduleMowingProgress() {
+    clearTimeout(this.mowingProgressTimer);
+    const snapshot = this.mowingSnapshot;
+    if (!this.ui["mowing-dialog"].open || !Number.isInteger(snapshot?.progress_percent)) return;
+    const sequence = this.sequence;
+    const target = this.mowingTarget;
+    const stillOpen = () => this.isConnected && this.ui["mowing-dialog"].open
+      && sequence === this.sequence && snapshot === this.mowingSnapshot;
+    this.mowingProgressTimer = setTimeout(async () => {
+      if (!stillOpen()) return;
+      if (!this.busy && document.visibilityState === "visible") {
+        let progress;
+        try {
+          const status = await this._action("get_map_work_area_progress", {
+            mission_id: snapshot.mission_id, feature_id: target.feature_id,
+            ...(target.expected_installation_id === undefined ? {}
+              : {expected_installation_id: target.expected_installation_id}),
+          });
+          progress = status.progress_percent;
+        } catch {
+          progress = null;
+        }
+        if (!stillOpen()) return;
+        this._showMowingProgress(progress);
+      }
+      this._scheduleMowingProgress();
+    }, MOWING_PROGRESS_INTERVAL_MS);
   }
 
   _renderMowingValue() {
@@ -1317,6 +1367,7 @@ class AutomowerMaps extends HTMLElement {
         change: { [key]: value },
       });
       this._showMowing(fresh, key);
+      this._scheduleMowingProgress();
       note.textContent = this.copy.saved;
       note.dataset.error = "false";
     } catch (error) {

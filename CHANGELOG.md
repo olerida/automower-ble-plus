@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.69.0
+
+- See the mower's reported progress for a systematic work area in **Automower Maps → Mowing settings**. The percentage refreshes while the dialog is open.
+
 ## v0.68.0
 
 - Select a connected work area with random mowing in **Automower Maps → Mowing settings** and start it for 3, 6 or 12 hours.

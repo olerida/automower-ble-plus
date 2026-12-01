@@ -305,6 +305,7 @@ from .work_areas import (
     async_get_work_area_status,
     async_get_work_areas,
     async_mission_ids,
+    async_read_work_area_progress,
     async_require_work_area_capacity,
     async_reset_work_area_progress,
     async_set_area_mowing_setting,
@@ -2973,10 +2974,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     f"Could not read the mower message history: {err}"
                 ) from err
 
-    async def _async_check_work_area(self, mission_id: int) -> None:
+    async def _async_check_work_area(self, mission_id: int) -> int:
         # Checking the specific area is safe even when the area list is large.
         area_type = Command(5604, 13)
-        U8.unpack(await self.client.command(area_type, U32.pack(mission_id)))
+        return U8.unpack(await self.client.command(area_type, U32.pack(mission_id)))[0]
 
     async def async_start_work_area(
         self,
@@ -3203,6 +3204,17 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 self.client, mission_id, height_max, pattern_presets=pattern_presets
             )
             pattern = await async_work_area_start_pattern(self.client, mission_id)
+            if (
+                pattern == "systematic"
+                or result["settings"].get("mowing_pattern") == "systematic"
+            ):
+                with suppress(CommandRejected, ValueError):
+                    if (
+                        progress := await async_read_work_area_progress(
+                            self.client, mission_id
+                        )
+                    ) is not None:
+                        result["progress_percent"] = progress
             if pattern is not None:
                 transport = (
                     await self.hass.async_add_executor_job(
@@ -3266,6 +3278,35 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
     async def async_work_area_status(self, mission_id: int | None) -> dict:
         """Read a selected area's progress or the active area if omitted."""
         return await self._async_call_work_area(async_get_work_area_status, mission_id)
+
+    async def async_map_work_area_progress(
+        self, mission_id: int, feature_id: str, expected_installation_id: int | None
+    ) -> dict:
+        """Refresh the progress for the same installation and linked map area."""
+        async with self._operation_lock:
+            try:
+                if self._appdrive_control is not None:
+                    raise ValueError("Progress is unavailable during manual driving")
+                await self._async_connect()
+                await self._async_confirm_map_installation(expected_installation_id)
+                await async_confirm_linked_area(self.client, mission_id, feature_id)
+                progress = (
+                    await async_read_work_area_progress(self.client, mission_id)
+                    if await self._async_check_work_area(mission_id) == 2
+                    else None
+                )
+                await async_confirm_linked_area(self.client, mission_id, feature_id)
+                await self._async_confirm_map_installation(expected_installation_id)
+            except (
+                CommandRejected,
+                MowerConnectionError,
+                ValueError,
+                StructError,
+            ) as err:
+                raise HomeAssistantError(
+                    f"Could not read work area progress: {err}"
+                ) from err
+        return {"progress_percent": progress}
 
     async def async_clear_work_area_progress(self, mission_id: int) -> None:
         """Reset the selected area's progress tracker."""

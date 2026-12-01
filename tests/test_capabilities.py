@@ -4645,12 +4645,14 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             }
             mission = U32.pack(20)
             mission_type = (Command(5604, 13), mission)
+            mission_progress = (Command(5604, 15), mission)
             mission_enabled = (Command(5604, 31), mission)
             completion_override = (Command(4658, 9), U32.pack(0) + mission)
             client.values.update(
                 {
                     mission_type: b"\x02",
                     mission_enabled: b"\0",
+                    mission_progress: b"\x24",
                     completion_override: b"",
                 }
             )
@@ -4679,9 +4681,42 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     blocking=True,
                 )
             client.values[mission_type] = b"\x02"
-            assert (await map_action("get_map_work_area_mowing", **request_drop))[
-                "can_mow_until_complete"
-            ]
+            settings_with_progress = await map_action(
+                "get_map_work_area_mowing", **request_drop
+            )
+            assert settings_with_progress["can_mow_until_complete"]
+            assert settings_with_progress["progress_percent"] == 36
+            progress_context = {
+                "entity_id": target["entity_id"],
+                "mission_id": 20,
+                "feature_id": request_drop["feature_id"],
+                "expected_installation_id": 7,
+            }
+
+            async def read_progress(**changes):
+                response = await hass.services.async_call(
+                    DOMAIN,
+                    "get_map_work_area_progress",
+                    {**progress_context, **changes},
+                    blocking=True,
+                    return_response=True,
+                )
+                return response[target["entity_id"]]["progress_percent"]
+
+            client.values[mission_progress] = b"\x48"
+            assert await read_progress() == 72
+            with pytest.raises(HomeAssistantError, match="current installation ID"):
+                await read_progress(expected_installation_id=8)
+            client.values[mission_progress] = b"\xff"
+            assert await read_progress() is None
+            assert "progress_percent" not in await map_action(
+                "get_map_work_area_mowing", **request_drop
+            )
+            client.values[mission_progress] = b"\0"
+            assert await read_progress() == 0
+            client.values[mission_type] = b"\1"
+            assert await read_progress() is None
+            client.values[mission_type] = b"\2"
             with pytest.raises(HomeAssistantError, match="active map changed"):
                 await hass.services.async_call(
                     DOMAIN,
@@ -4694,6 +4729,8 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                 )
             polygon = missions[20]["area"]
             missions[20]["area"] = b"lawn\0"
+            with pytest.raises(HomeAssistantError, match="no longer matches"):
+                await read_progress()
             with pytest.raises(HomeAssistantError, match="no longer matches"):
                 await hass.services.async_call(
                     DOMAIN,

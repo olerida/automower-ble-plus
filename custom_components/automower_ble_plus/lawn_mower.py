@@ -213,6 +213,17 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Change one supported setting for a mowing area."""
         await self.coordinator.async_write_work_area_mowing(mission_id, changes)
 
+    async def async_get_map_work_area_progress(
+        self,
+        mission_id: int,
+        feature_id: str,
+        expected_installation_id: int | None = None,
+    ) -> dict:
+        """Read progress for a work area previously selected on the map."""
+        return await self.coordinator.async_map_work_area_progress(
+            mission_id, feature_id, expected_installation_id
+        )
+
     async def async_get_map_work_area_mowing(
         self,
         feature_id: str,

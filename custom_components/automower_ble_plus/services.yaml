@@ -190,6 +190,29 @@ get_map_work_area_mowing:
       integration: automower_ble_plus
       domain: lawn_mower
   fields: *mapped_work_area_fields
+get_map_work_area_progress:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+  fields:
+    mission_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 4294967295
+          mode: box
+    feature_id:
+      required: true
+      selector:
+        text:
+    expected_installation_id:
+      selector:
+        number:
+          min: 0
+          max: 4294967295
+          mode: box
 set_map_work_area_mowing:
   target:
     entity:

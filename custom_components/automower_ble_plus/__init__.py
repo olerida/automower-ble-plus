@@ -221,6 +221,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         },
         "set_work_area_mowing": {vol.Required("mission_id"): mission, **mowing_change},
         "get_map_work_area_mowing": selected_feature,
+        "get_map_work_area_progress": {
+            vol.Required("mission_id"): _bounded_integer(1, 0xFFFFFFFF),
+            vol.Required("feature_id"): cv.string,
+            vol.Optional("expected_installation_id"): mission,
+        },
         "set_map_work_area_mowing": {
             **selected_feature,
             vol.Required("expected_mission_id"): mission,
