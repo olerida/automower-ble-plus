@@ -131,6 +131,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             vol.Optional("map_context"): vol.Schema(selected_feature),
         },
         "park_for": {vol.Required("minutes"): duration},
+        "park_until_next_start": {},
+        "park_indefinitely": {},
+        "resume_schedule": {},
         "mow_secondary_area": {
             vol.Optional("minutes"): duration,
             vol.Optional("mission_id"): _bounded_integer(0, 0xFFFFFFFF),

@@ -1353,6 +1353,18 @@
         }
       }
     },
+    "park_until_next_start": {
+      "name": "Aparcar hasta el próximo inicio programado",
+      "description": "Envía el cortacésped a la estación hasta el próximo intervalo de corte programado."
+    },
+    "park_indefinitely": {
+      "name": "Aparcar indefinidamente",
+      "description": "Envía el cortacésped a la estación hasta que reciba otra orden."
+    },
+    "resume_schedule": {
+      "name": "Reanudar el horario",
+      "description": "Cancela la orden temporal de corte o aparcamiento y reanuda el horario semanal guardado."
+    },
     "get_schedule": {
       "name": "Leer horario",
       "description": "Lee el horario semanal y los límites de intervalos del cortacésped."

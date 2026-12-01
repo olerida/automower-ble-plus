@@ -95,6 +95,24 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Park outside the normal schedule for the requested duration."""
         await self.coordinator.async_mower_action("park_for", minutes * 60)
 
+    async def async_park_until_next_start(self) -> None:
+        """Park until the next start in the mower's schedule."""
+        await self.coordinator.async_mower_action(
+            "park_until_next_start", require_available=True
+        )
+
+    async def async_park_indefinitely(self) -> None:
+        """Park the mower until it receives another instruction."""
+        await self.coordinator.async_mower_action(
+            "park_indefinitely", require_available=True
+        )
+
+    async def async_resume_schedule(self) -> None:
+        """Clear the temporary override and follow the mower's schedule."""
+        await self.coordinator.async_mower_action(
+            "resume_schedule", require_available=True
+        )
+
     async def async_mow_work_area_until_complete(
         self, mission_id: int, map_context: dict | None = None
     ) -> None:

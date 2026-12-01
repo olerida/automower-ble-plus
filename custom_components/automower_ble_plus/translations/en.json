@@ -1353,6 +1353,18 @@
         }
       }
     },
+    "park_until_next_start": {
+      "name": "Park until next scheduled start",
+      "description": "Send the mower to its station until the next scheduled mowing interval."
+    },
+    "park_indefinitely": {
+      "name": "Park indefinitely",
+      "description": "Send the mower to its station until it receives another instruction."
+    },
+    "resume_schedule": {
+      "name": "Resume schedule",
+      "description": "Clear the temporary mowing or parking override and follow the stored weekly schedule."
+    },
     "get_schedule": {
       "name": "Read schedule",
       "description": "Read the weekly schedule and interval limits from the mower."

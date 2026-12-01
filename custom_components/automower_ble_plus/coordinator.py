@@ -2731,8 +2731,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         """Run a named mowing action and publish the next reported state."""
         async with self._operation_lock:
             try:
+                # The next-start action checks the live calendar before it parks.
+                capability = "park_for" if action == "park_until_next_start" else action
                 if require_available and (
-                    action not in self.mower_operations
+                    capability not in self.mower_operations
                     or self.appdrive_active
                     or self.docking_installation_active
                     or self.wire_test_active

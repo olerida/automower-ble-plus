@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.75.0
+
+- Automations can target the mower directly with **Park until next scheduled start**, **Park indefinitely** and **Resume schedule**.
+- Before parking until the next start, Home Assistant reads the current schedule from the mower over Bluetooth.
+
 ## v0.74.0
 
 - **Firmware update required** shows when the mower reports that an update is mandatory. The warning can appear before an update package is ready to install.

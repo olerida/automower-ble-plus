@@ -54,6 +54,21 @@ park_for:
           step: 1
           mode: box
           unit_of_measurement: min
+park_until_next_start:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+park_indefinitely:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
+resume_schedule:
+  target:
+    entity:
+      integration: automower_ble_plus
+      domain: lawn_mower
 mow_secondary_area:
   target:
     entity:

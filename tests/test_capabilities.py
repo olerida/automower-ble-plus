@@ -423,12 +423,37 @@ async def test_native_mower_operation_menu_uses_app_presets(tmp_path, monkeypatc
                 commands.clear()
 
             form = await open_operation_menu()
+            (mower_id,) = hass.states.async_entity_ids("lawn_mower")
+            target = {"entity_id": mower_id}
             client.values[count] = U32.pack(0)
             stale = await options.async_configure(
                 form["flow_id"], {"operation": "park_until_next_start"}
             )
             assert stale["errors"] == {"base": "mower_operation_failed"}
+            with pytest.raises(
+                HomeAssistantError, match="no scheduled mowing intervals"
+            ):
+                await hass.services.async_call(
+                    DOMAIN, "park_until_next_start", target, blocking=True
+                )
             assert not commands
+            # An action uses the live schedule even if the cached calendar is empty.
+            coordinator.async_set_updated_data(
+                {**coordinator.data, "weekly_schedule": None}
+            )
+            client.values[count] = U32.pack(1)
+            for action, mode, override in (
+                ("park_until_next_start", 0, 5),
+                ("park_indefinitely", 2, None),
+                ("resume_schedule", 0, 6),
+            ):
+                await hass.services.async_call(DOMAIN, action, target, blocking=True)
+                expected = [(set_mode, U8.pack(mode))]
+                if override is not None:
+                    expected.append((Command(4658, override), b""))
+                assert commands == [*expected, (start, b"")]
+                commands.clear()
+
             form = await open_operation_menu()
             client.values[epos_enabled] = b"\x01"
             stale = await options.async_configure(
