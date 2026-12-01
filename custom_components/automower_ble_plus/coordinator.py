@@ -303,6 +303,7 @@ from .work_areas import (
     ACTIVE_WORK_AREA_ID,
     ACTIVE_WORK_AREA_NAME,
     ACTIVE_WORK_AREA_PROGRESS,
+    AREA_NAME,
     CURRENT_MISSION,
     WORK_AREA_EVENTS,
     area_mowing_options,
@@ -312,6 +313,7 @@ from .work_areas import (
     async_delete_work_area,
     async_get_area_mowing_settings,
     async_get_linked_work_areas,
+    async_get_map_work_area_names,
     async_get_work_area_status,
     async_get_work_areas,
     async_mission_ids,
@@ -3325,18 +3327,33 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     raise ValueError(
                         "The linked mowing mission changed. Read the area again"
                     )
-                await async_set_area_mowing_setting(
-                    self.client,
-                    mission_id,
-                    height_max,
-                    change,
-                    expected_value=expected_value,
-                    confirm_context=confirm,
-                    pattern_presets=pattern_presets,
-                )
+                if change.keys() == {AREA_NAME}:
+                    if not isinstance(expected_value, str):
+                        raise ValueError("Provide the previously read work area name")
+                    await async_update_work_area(
+                        self.client,
+                        mission_id,
+                        name=change[AREA_NAME],
+                        enabled=None,
+                        expected_name=expected_value,
+                        confirm_context=confirm,
+                    )
+                    name = change[AREA_NAME]
+                else:
+                    await async_set_area_mowing_setting(
+                        self.client,
+                        mission_id,
+                        height_max,
+                        change,
+                        expected_value=expected_value,
+                        confirm_context=confirm,
+                        pattern_presets=pattern_presets,
+                    )
             result = await async_get_area_mowing_settings(
                 self.client, mission_id, height_max, pattern_presets=pattern_presets
             )
+            result["settings"][AREA_NAME] = name
+            result["editable"].append(AREA_NAME)
             pattern = await async_work_area_start_pattern(self.client, mission_id)
             if (
                 pattern == "systematic"
@@ -3609,6 +3626,27 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         site_work_areas = await async_work_areas_available(
                             self.client, allow_legacy=False
                         )
+                if site_work_areas or zone_work_areas:
+                    area_ids = {
+                        feature["id"]
+                        for feature in features
+                        if feature["type"] == "work_area" and feature["id"]
+                    }
+                    if area_ids:
+                        names = {}
+                        with suppress(CommandRejected, ValueError, StructError):
+                            names = await async_get_map_work_area_names(
+                                self.client, area_ids
+                            )
+                        if installation_id != await async_active_installation_id(
+                            self.client
+                        ):
+                            raise ValueError(
+                                "The active installation changed while reading work area names"
+                            )
+                        for feature in features:
+                            if feature["id"] in names:
+                                feature["name"] = names[feature["id"]]
                 can_reconnect_docking_paths = False
                 if (
                     kind is MapKind.SITE

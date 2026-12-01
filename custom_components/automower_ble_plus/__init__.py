@@ -26,6 +26,7 @@ from .schedule import WEEKDAYS
 from .work_areas import (
     AREA_ASSISTANCE_BOOLEAN_SETTINGS,
     AREA_ENABLED,
+    AREA_NAME,
     AREA_PATTERN_PRESETS,
     AREA_PRIORITIES,
     AREA_VISION_PROFILES,
@@ -235,7 +236,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             **selected_feature,
             vol.Required("expected_mission_id"): mission,
             vol.Required("expected_value"): vol.Any(bool, int, float, str),
-            vol.Required("change"): vol.Schema(mowing_change),
+            vol.Required("change"): vol.Schema(
+                {**mowing_change, vol.Exclusive(AREA_NAME, "mowing_change"): cv.string}
+            ),
         },
     }
     for action, schema in schemas.items():

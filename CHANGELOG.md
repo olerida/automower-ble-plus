@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.80.0
+
+- Rename a compatible work area from **Automower Maps → Mowing settings**. The map shows the name stored on the mower after saving and when reopened.
+
 ## v0.79.0
 
 - **Automower Maps → Mowing settings** can enable or disable mowing for a compatible work area. The area's geometry and schedule remain stored on the mower.

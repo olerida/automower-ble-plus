@@ -4876,7 +4876,7 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     client.values[Command(5604, 31), payload[:4]] = payload[4:]
                     return b""
                 mission_fields = {7: "name", 11: "area", 18: "schedulable"}
-                writable_fields = {12: "area", 19: "schedulable"}
+                writable_fields = {8: "name", 12: "area", 19: "schedulable"}
                 if operation.family == 5604 and operation.operation in mission_fields:
                     return missions[U32.unpack(payload)[0]][
                         mission_fields[operation.operation]
@@ -5081,6 +5081,25 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             assert disabled_again["settings"]["area_enabled"] is False
             assert "can_mow_until_complete" not in disabled_again
             await map_action("set_map_work_area_mowing", **enable_area)
+            assert maps[100] == before_enable
+            rename = {
+                **request_drop,
+                "expected_mission_id": 20,
+                "expected_value": enabled["name"],
+                "change": {"area_name": "Huerto de atrás"},
+            }
+            renamed = await map_action("set_map_work_area_mowing", **rename)
+            assert (
+                renamed["name"] == renamed["settings"]["area_name"] == "Huerto de atrás"
+            )
+            with pytest.raises(HomeAssistantError, match="work area name changed"):
+                await map_action("set_map_work_area_mowing", **rename)
+            remapped = await map_action("get_map_features")
+            feature = next(
+                f for f in remapped["features"] if f["id"] == created["feature_id"]
+            )
+            assert feature["name"] == "Huerto de atrás"
+            assert remapped["checksum"] == created["checksum"]
             assert maps[100] == before_enable
             client.values[mission_type] = b"\x01"
             with pytest.raises(HomeAssistantError, match="systematic mowing"):
@@ -5921,8 +5940,9 @@ async def test_edit_aim_zones_and_work_areas_through_home_assistant(
             if schedule_result == "confirmed":
                 settings = await map_action("get_map_work_area_mowing", **area_edit)
                 assert settings["name"] == "Huerto"
-                assert settings["editable"] == ["cutting_height"]
+                assert settings["editable"] == ["cutting_height", "area_name"]
                 assert settings["settings"] == {
+                    "area_name": "Huerto",
                     "cutting_height": 35,
                     "cutting_height_unit": "%",
                 }

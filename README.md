@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.80** · Rename a compatible work area in **Automower Maps**.
 - **v0.79** · Turn mowing on or off for a compatible work area from **Automower Maps**.
 - **v0.78** · Follow the mower's selected operating mode by name in dashboards and automations.
 - **v0.77** · Check and enable the cellular modem over Bluetooth on compatible mowers.
@@ -124,6 +125,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - `get_work_areas` returns area names and IDs on compatible models. Pass `mission_id` to `mow_for` to mow that area or to `update_work_area` to change its name or enabled state.
 - `get_work_area_mowing` reads an area's pattern, direction, perimeter mowing and cutting height. On compatible models it also includes vision assistance, obstacle detection and daylight-only mowing. `set_work_area_mowing` changes a setting listed in `editable`. Use the unit reported by the read action for height, either a percentage or a level from 1 to 9.
 - Use **Mowing settings → Work area enabled** to turn mowing on or off for an area whose firmware reports this setting. Its schedule remains stored and the area's start controls are disabled while the area is off. Automations can use `area_enabled` with `set_work_area_mowing`.
+- Use **Mowing settings → Work area name** to rename a compatible mapped area. Home Assistant verifies the work area link and reads back the new name over Bluetooth.
 - Select a work area in **Automower Maps** and open **Mowing settings** to edit the controls reported by the mower. Select one setting and save its new value. Available controls can change after switching the mowing pattern. The actions `get_map_work_area_mowing` and `set_map_work_area_mowing` use the map revision and linked mission to confirm the selected area. [Husqvarna work area settings](https://www.husqvarna.com/us/discover/wireless-automower-faqs/)
 - On compatible firmware, the mowing editor offers **Random**, **Parallel**, **Checkerboard** and **Triangle**. Automations can set `mowing_pattern_preset` to `random`, `parallel`, `checkerboard` or `triangle` when that field is listed in `editable`. [Husqvarna systematic mowing guide](https://www.husqvarna.com/uk/support/what-is-systematic-mowing-ka-70248/)
 - `get_work_area_status` reads progress for the current or selected area. `reset_work_area_progress` resets stored progress. On compatible firmware, `set_work_area_mowing` also changes priority.

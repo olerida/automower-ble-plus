@@ -49,6 +49,7 @@ const COPY = {
     mowingEmpty: "This work area has no adjustable mowing settings.", useMowerSetting: "Use mower setting for",
     off: "Off", on: "On", level: "level 1–9",
     mowingLabels: {
+      area_name: "Work area name",
       area_enabled: "Work area enabled",
       mowing_pattern: "Mowing pattern", mowing_pattern_preset: "Mowing pattern",
       parallel: "Parallel", checkerboard: "Checkerboard", triangle: "Triangle", custom: "Custom direction shift",
@@ -113,6 +114,7 @@ const COPY = {
     mowingEmpty: "Esta área no tiene ajustes de corte editables.", useMowerSetting: "Usar el ajuste general para",
     off: "Desactivado", on: "Activado", level: "nivel 1–9",
     mowingLabels: {
+      area_name: "Nombre del área de trabajo",
       area_enabled: "Área de trabajo activa",
       mowing_pattern: "Patrón de corte", mowing_pattern_preset: "Patrón de corte",
       parallel: "Paralelo", checkerboard: "Cuadrícula", triangle: "Triángulo", custom: "Variación de dirección personalizada",
@@ -1324,6 +1326,10 @@ class AutomowerMaps extends HTMLElement {
       }
     } else if (isBoolean) {
       field.append(labeledOption("true", this.copy.on), labeledOption("false", this.copy.off));
+    } else if (key === "area_name") {
+      field.type = "text";
+      field.maxLength = 31;
+      field.required = true;
     } else {
       field.type = "number";
       field.required = true;
@@ -1354,7 +1360,7 @@ class AutomowerMaps extends HTMLElement {
     const field = ui["mowing-value"].firstElementChild;
     const expected = snapshot.settings[key];
     const value = typeof expected === "boolean" ? field.value === "true"
-      : typeof expected === "number" ? field.valueAsNumber : field.value;
+      : typeof expected === "number" ? field.valueAsNumber : key === "area_name" ? field.value.trim() : field.value;
     if (value === expected) return;
     const note = ui["mowing-result"];
     const controls = ui["mowing-form"].elements;
@@ -1368,6 +1374,11 @@ class AutomowerMaps extends HTMLElement {
         expected_value: expected,
         change: { [key]: value },
       });
+      if (key === "area_name" && this.selected?.id === this.mowingTarget.feature_id) {
+        this.selected.name = fresh.name;
+        this._listFeatures();
+        this._draw();
+      }
       this._showMowing(fresh, key);
       this._scheduleMowingProgress();
       note.textContent = this.copy.saved;

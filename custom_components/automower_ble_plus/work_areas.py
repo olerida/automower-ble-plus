@@ -96,6 +96,7 @@ AREA_ASSISTANCE_BOOLEAN_SETTINGS = frozenset(
     key for group in _AREA_ASSISTANCE_FLAGS.values() for key in group
 )
 AREA_ENABLED = "area_enabled"
+AREA_NAME = "area_name"
 AREA_VISION_PROFILES = {
     0: "default_pro",
     1: "risk_objects_only",
@@ -230,6 +231,35 @@ async def async_get_work_areas(
     return result
 
 
+async def async_get_map_work_area_names(
+    client: AutomowerClient, area_ids: set[str]
+) -> dict[str, str]:
+    """Return names of uniquely linked work areas in one mission catalogue read."""
+    count = U32.unpack(await client.command(_COUNT))[0]
+    names: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    async for _, raw in async_indexed_page(client, _ENTRY, count, 0, count):
+        identity = U32.pack(U32.unpack_from(raw)[0])
+        try:
+            area = await client.command(_GET_MOWING_AREA, identity)
+            area_id = area.partition(b"\0")[0].decode("ascii")
+        except CommandRejected as err:
+            if not err.unsupported and err.result != ResponseResult.NOT_AVAILABLE:
+                raise
+            continue
+        except UnicodeDecodeError:
+            continue
+        if area_id in area_ids:
+            if area_id in names:
+                ambiguous.add(area_id)
+            names[area_id] = decode_name(raw[U32.size :])
+    return {
+        area_id: name
+        for area_id, name in names.items()
+        if name.strip() and area_id not in ambiguous
+    }
+
+
 async def async_confirm_linked_area(
     client: AutomowerClient, mission_id: int, area_id: str
 ) -> None:
@@ -289,7 +319,13 @@ async def async_confirm_schedulable_area(
 
 
 async def async_update_work_area(
-    client: AutomowerClient, mission_id: int, *, name: str | None, enabled: bool | None
+    client: AutomowerClient,
+    mission_id: int,
+    *,
+    name: str | None,
+    enabled: bool | None,
+    expected_name: str | None = None,
+    confirm_context: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Update one setting for a stored area, then read the value back."""
     if (name is None) == (enabled is None):
@@ -307,8 +343,13 @@ async def async_update_work_area(
         payload = U8.pack(enabled)
         expected = U8.unpack(payload)
         decode = U8.unpack
-    if decode(await client.command(getter, identity)) == expected:
+    current = decode(await client.command(getter, identity))
+    if expected_name is not None and current != expected_name:
+        raise ValueError("The work area name changed. Read it again before saving")
+    if current == expected:
         return
+    if confirm_context is not None:
+        await confirm_context()
     await client.command(setter, identity + payload)
     if decode(await client.command(getter, identity)) != expected:
         raise ValueError("The mower returned a different work area value after writing")
