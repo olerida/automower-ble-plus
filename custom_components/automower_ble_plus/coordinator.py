@@ -349,6 +349,11 @@ _IS_OPERATOR_LOGGED_IN = Command(4664, 3)
 _SET_OPERATOR_PIN = Command(4664, 5)
 _START_SPOT_CUTTING = Command(4710, 7)
 _MOWER_EVENTS = Command(4586, 7)
+_MOWER_STATUS_READINGS = {
+    **FAULT_READINGS,
+    "mower_inactive_reason": Reading(Command(4586, 19), U8),
+}
+_INACTIVE_REASON_UPDATED = 5
 _MESSAGE_EVENTS = Command(4730, 4)
 _CALENDAR_EVENTS = Command(4690, 0)
 _CALENDAR_TIME_UPDATED = 0
@@ -809,6 +814,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             self._async_schedule_event_refresh()
         elif event.family == _MOWER_EVENTS.family and event.event_id in (1, 2, 3):
             self._async_schedule_event_refresh()
+        elif (
+            event.family == _MOWER_EVENTS.family
+            and _MOWER_EVENTS in self._active_subscriptions
+            and event.event_id == _INACTIVE_REASON_UPDATED
+            and len(event.payload) == U8.size
+            and "mower_inactive_reason" not in self._unsupported
+        ):
+            self._async_schedule_event_refresh()
 
     @callback
     def _async_handle_gps_report(self, payload: bytes) -> None:
@@ -1076,7 +1089,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     "state": state,
                     "activity": activity,
                 }
-                for key, reading in FAULT_READINGS.items():
+                for key, reading in _MOWER_STATUS_READINGS.items():
                     if key in self._unsupported:
                         continue
                     try:
@@ -1089,8 +1102,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         data.pop(key, None)
                         LOGGER.debug("Unexpected response while reading %s", key)
                     except MowerConnectionError:
-                        for fault_key in FAULT_READINGS:
-                            data.pop(fault_key, None)
+                        for status_key in _MOWER_STATUS_READINGS:
+                            data.pop(status_key, None)
                         break
                 if (
                     self.client.is_connected()

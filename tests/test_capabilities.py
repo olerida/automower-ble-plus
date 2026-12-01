@@ -1184,6 +1184,60 @@ async def test_mower_activity_sensor_distinguishes_420_states(tmp_path, monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("capable", [True, False])
+async def test_mower_inactive_reason_requires_ble_support(
+    tmp_path, monkeypatch, capable
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    read_reason = (Command(4586, 19), b"")
+    client.values[Command(4586, 7), b""] = b""
+    if capable:
+        client.values[read_reason] = b"\x00"
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        detected = {entity.key: entity for entity in entities}
+        assert client.calls.count(read_reason) == 1
+        if not capable:
+            assert "mower_inactive_reason" not in detected
+            coordinator._async_on_event(Event(4586, 5, b"\x02"))
+            assert coordinator._event_refresh_task is None
+            await coordinator.async_refresh()
+            assert client.calls.count(read_reason) == 1
+            return
+
+        reason = detected["mower_inactive_reason"]
+        assert reason.native_value == "none"
+        coordinator._async_on_event(Event(4586, 5, b"\x02\x00"))
+        assert coordinator._event_refresh_task is None
+
+        client.values[read_reason] = b"\x02"
+        coordinator._async_on_event(Event(4586, 5, b"\x01"))
+        await coordinator._event_refresh_task
+        assert reason.native_value == "searching_for_satellites"
+        assert reason.extra_state_attributes == {"code": 2}
+
+        for raw, expected in ((1, "planning"), (0, "none"), (255, "unrecognized")):
+            client.values[read_reason] = U8.pack(raw)
+            await coordinator.async_refresh()
+            assert reason.native_value == expected
+
+        client.values[read_reason] = b""
+        await coordinator.async_refresh()
+        assert not reason.available
+        assert coordinator.data["battery"] == 100
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_active_work_area_sensors_track_verified_mission(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

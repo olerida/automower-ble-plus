@@ -976,6 +976,20 @@
           }
         }
       },
+      "mower_inactive_reason": {
+        "name": "Motivo de inactividad",
+        "state": {
+          "none": "Sin inactividad temporal",
+          "planning": "Planificando la ruta",
+          "searching_for_satellites": "Buscando satélites",
+          "unrecognized": "Motivo desconocido"
+        },
+        "state_attributes": {
+          "code": {
+            "name": "Código de inactividad"
+          }
+        }
+      },
       "active_work_area_name": {
         "name": "Área de trabajo activa",
         "state_attributes": {

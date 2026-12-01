@@ -241,6 +241,12 @@ async def async_setup_entry(
     async_add_detected(
         entry,
         add_entities,
+        {"mower_inactive_reason": None},
+        lambda key, _: MowerInactiveReasonSensor(entry.runtime_data, key),
+    )
+    async_add_detected(
+        entry,
+        add_entities,
         {
             ACTIVE_WORK_AREA_NAME: SensorEntityDescription(
                 key=ACTIVE_WORK_AREA_NAME, translation_key=ACTIVE_WORK_AREA_NAME
@@ -338,6 +344,31 @@ class MowerActivitySensor(MowerEntity, SensorEntity):
             "controller_state_code": state,
             "activity_code": activity,
         }
+
+
+class MowerInactiveReasonSensor(MowerValueEntity, SensorEntity):
+    """Report why the mower is temporarily inactive."""
+
+    _reasons = ("none", "planning", "searching_for_satellites")
+    entity_description = _description(
+        "mower_inactive_reason",
+        SensorDeviceClass.ENUM,
+        options=(*_reasons, "unrecognized"),
+    )
+
+    @property
+    def native_value(self) -> str | None:
+        code = self.value
+        if code is None:
+            return None
+        if 0 <= code < len(self._reasons):
+            return self._reasons[code]
+        return "unrecognized"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int] | None:
+        code = self.value
+        return {"code": code} if code is not None else None
 
 
 class MowerRestrictionSensor(MowerEntity, SensorEntity):

@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.73.0
+
+- The **Reason for inactivity** sensor shows when a compatible mower is planning its route or searching for satellites.
+- Home Assistant reads the reason over Bluetooth and refreshes it when the mower sends an update.
+
 ## v0.72.0
 
 - The **Mower activity** sensor distinguishes charging, parking, leaving the station, cutting, returning and stopping in the garden. It includes the controller state so automations can check whether a reported activity is paused or restricted.
