@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.72** · Distinguish charging, parking and other mower activities in dashboards and automations.
 - **v0.71** · See the name of the active work area for random and systematic mowing.
 - **v0.70** · Use the active systematic work area's mowing progress in dashboards and automations.
 - **v0.69** · Follow systematic mowing progress in **Automower Maps** on compatible mowers.
@@ -100,6 +101,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - Keep **Mowing settings** open for a systematic area to see its reported percentage. Home Assistant checks the current installation and linked area before refreshing it over Bluetooth. [Husqvarna systematic mowing guide](https://www.husqvarna.com/uk/support/what-is-systematic-mowing-ka-70248/)
 - **Active work area progress** appears in Home Assistant after the mower reports its first valid percentage while cutting a systematic area. Its `mission_id` attribute identifies the area. [Home Assistant sensor entities](https://contributors.home-assistant.io/core/entities/sensor/)
 - **Active work area** shows the name and `mission_id` while a compatible mower cuts a named area, including areas with random mowing.
+- **Mower activity** distinguishes charging from parking and departure from cutting, including on the Automower 420. The `controller_state` attribute reports conditions such as `paused` and `restricted` alongside the activity.
 - Select an enabled random work area with charging station access and choose a **Mowing duration** of 3, 6 or 12 hours. This also works with compatible wired AIM areas. Automations can include `map_context` and the linked `mission_id` in `mow_for` to verify the selected area before starting. [Husqvarna guide to selecting work areas](https://www.husqvarna.com/uk/support/automower-robotic-lawn-mower-not-following-scheduled-cutting-times-ka-01506/)
 - For an EPOS work area without a transport path, place the mower in the area, open **Mowing settings** and confirm the start. Random areas offer **Mow secondary area** and run until the battery runs low. Systematic areas offer **Mow area until complete**. Return the mower to the charging station after the session. [Husqvarna EPOS secondary areas](https://www.husqvarna.com/ca-en/support/how-to-set-up-and-mow-a-secondary-area-in-an-automower-wire-free-installation-ka-70410/)
 - When drawing a new feature, choose **Resume later** to save the points and settings in your Home Assistant user account for three days. Return to the same mower and installation to resume or discard the draft. Resuming requires the same map revision. **Save** publishes the geometry to the mower over Bluetooth.

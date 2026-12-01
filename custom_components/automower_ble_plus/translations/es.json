@@ -940,6 +940,42 @@
       "blade_usage_time": {
         "name": "Tiempo de uso de las cuchillas"
       },
+      "activity": {
+        "name": "Actividad del cortacésped",
+        "state": {
+          "none": "Sin actividad",
+          "charging": "Cargando",
+          "going_out": "Saliendo de la estación de carga",
+          "mowing": "Cortando",
+          "going_home": "Volviendo a la estación de carga",
+          "parked": "Estacionado",
+          "stopped_in_garden": "Detenido en el jardín",
+          "unrecognized": "Actividad desconocida"
+        },
+        "state_attributes": {
+          "controller_state": {
+            "name": "Estado del cortacésped",
+            "state": {
+              "off": "Apagado",
+              "wait_for_safetypin": "Esperando el PIN",
+              "stopped": "Detenido",
+              "fatal_error": "Error grave",
+              "pending_start": "Preparando el arranque",
+              "paused": "En pausa",
+              "in_operation": "En funcionamiento",
+              "restricted": "Restringido",
+              "error": "Error",
+              "unrecognized": "Estado desconocido"
+            }
+          },
+          "controller_state_code": {
+            "name": "Código de estado del cortacésped"
+          },
+          "activity_code": {
+            "name": "Código de actividad"
+          }
+        }
+      },
       "active_work_area_name": {
         "name": "Área de trabajo activa",
         "state_attributes": {

@@ -940,6 +940,42 @@
       "blade_usage_time": {
         "name": "Blade usage time"
       },
+      "activity": {
+        "name": "Mower activity",
+        "state": {
+          "none": "No activity",
+          "charging": "Charging",
+          "going_out": "Leaving the charging station",
+          "mowing": "Cutting",
+          "going_home": "Returning to the charging station",
+          "parked": "Parked",
+          "stopped_in_garden": "Stopped in the garden",
+          "unrecognized": "Unrecognized activity"
+        },
+        "state_attributes": {
+          "controller_state": {
+            "name": "Mower state",
+            "state": {
+              "off": "Off",
+              "wait_for_safetypin": "Waiting for PIN",
+              "stopped": "Stopped",
+              "fatal_error": "Fatal error",
+              "pending_start": "Preparing to start",
+              "paused": "Paused",
+              "in_operation": "In operation",
+              "restricted": "Restricted",
+              "error": "Error",
+              "unrecognized": "Unrecognized state"
+            }
+          },
+          "controller_state_code": {
+            "name": "Mower state code"
+          },
+          "activity_code": {
+            "name": "Activity code"
+          }
+        }
+      },
       "active_work_area_name": {
         "name": "Active work area",
         "state_attributes": {

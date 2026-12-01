@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.72.0
+
+- The **Mower activity** sensor distinguishes charging, parking, leaving the station, cutting, returning and stopping in the garden. It includes the controller state so automations can check whether a reported activity is paused or restricted.
+- The new sensor works with the Automower 420 firmware profile and uses the existing Bluetooth status updates.
+
 ## v0.71.0
 
 - The **Active work area** sensor shows the name and ID of the area being cut. It supports both random and systematic mowing on compatible firmware.

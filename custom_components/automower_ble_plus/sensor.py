@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from automower_ble.protocol import MowerState
+from automower_ble.protocol import MowerActivity, MowerState
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -79,6 +79,7 @@ def _description(
 
 _MEASUREMENT = SensorStateClass.MEASUREMENT
 _COUNTER = SensorStateClass.TOTAL_INCREASING
+_MOWER_ACTIVITIES = tuple(activity.name.lower() for activity in MowerActivity)
 _DESCRIPTIONS = (
     _description("battery", SensorDeviceClass.BATTERY, PERCENTAGE, _MEASUREMENT),
     _description(STATION_SERIAL),
@@ -234,6 +235,12 @@ async def async_setup_entry(
     async_add_detected(
         entry,
         add_entities,
+        {"activity": None},
+        lambda key, _: MowerActivitySensor(entry.runtime_data, key),
+    )
+    async_add_detected(
+        entry,
+        add_entities,
         {
             ACTIVE_WORK_AREA_NAME: SensorEntityDescription(
                 key=ACTIVE_WORK_AREA_NAME, translation_key=ACTIVE_WORK_AREA_NAME
@@ -297,6 +304,40 @@ class AutomowerSensor(MowerValueEntity, SensorEntity):
         )
         # The protocol reports local wall-clock time in an epoch-shaped field.
         return datetime.fromtimestamp(value, UTC).replace(tzinfo=zone)
+
+
+class MowerActivitySensor(MowerEntity, SensorEntity):
+    """Expose the mower's detailed activity and controller state."""
+
+    entity_description = _description(
+        "activity", SensorDeviceClass.ENUM, options=(*_MOWER_ACTIVITIES, "unrecognized")
+    )
+
+    @property
+    def native_value(self) -> str | None:
+        activity = self.coordinator.data.get("activity")
+        if not isinstance(activity, int):
+            return None
+        if activity in MowerActivity:
+            return MowerActivity(activity).name.lower()
+        return "unrecognized"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | str] | None:
+        data = self.coordinator.data
+        state = data.get("state")
+        activity = data.get("activity")
+        if not isinstance(state, int) or not isinstance(activity, int):
+            return None
+        return {
+            "controller_state": (
+                MowerState(state).name.lower()
+                if state in MowerState
+                else "unrecognized"
+            ),
+            "controller_state_code": state,
+            "activity_code": activity,
+        }
 
 
 class MowerRestrictionSensor(MowerEntity, SensorEntity):

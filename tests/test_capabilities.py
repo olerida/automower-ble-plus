@@ -1132,6 +1132,58 @@ async def test_native_route_controls_follow_the_passage_mowing_rule(
 
 
 @pytest.mark.asyncio
+async def test_mower_activity_sensor_distinguishes_420_states(tmp_path, monkeypatch):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    state = (Command(4586, 2), b"")
+    activity = (Command(4586, 3), b"")
+    client.values[Command(4586, 7), b""] = b""
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        await lawn_mower.async_setup_entry(hass, entry, entities.extend)
+        detail = next(entity for entity in entities if entity.key == "activity")
+        mower = next(entity for entity in entities if entity.key == "mower")
+        assert detail.native_value == "parked"
+        assert mower.activity == "docked"
+        assert detail.extra_state_attributes == {
+            "controller_state": "restricted",
+            "controller_state_code": 7,
+            "activity_code": 5,
+        }
+
+        client.values[activity] = U8.pack(MowerActivity.CHARGING)
+        coordinator._async_on_event(Event(4586, 2, client.values[activity]))
+        await coordinator._event_refresh_task
+        assert detail.native_value == "charging"
+        assert mower.activity == "docked"
+
+        client.values[state] = U8.pack(MowerState.PAUSED)
+        client.values[activity] = U8.pack(MowerActivity.GOING_OUT)
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert detail.native_value == "going_out"
+        assert detail.extra_state_attributes["controller_state"] == "paused"
+        assert mower.activity == "paused"
+
+        client.values[state] = client.values[activity] = b"\xff"
+        coordinator.async_set_updated_data(await coordinator._async_update_data())
+        assert detail.native_value == "unrecognized"
+        assert detail.extra_state_attributes == {
+            "controller_state": "unrecognized",
+            "controller_state_code": 255,
+            "activity_code": 255,
+        }
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_active_work_area_sensors_track_verified_mission(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
