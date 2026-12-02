@@ -60,6 +60,16 @@ class AutomowerFirmwareUpdate(MowerEntity, UpdateEntity):
         status = self.coordinator.firmware_status(self.key)
         return status.progress if status else None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, int | str] | None:
+        status = self.coordinator.firmware_status(self.key)
+        if status is None:
+            return None
+        attributes: dict[str, int | str] = {"update_phase": status.phase.name.lower()}
+        if status.last_check_seconds is not None:
+            attributes["last_check_epoch_seconds"] = status.last_check_seconds
+        return attributes
+
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
         return latest_version != installed_version
 

@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.87.0
+
+- Firmware update entities expose the device's update phase and last-check timestamp when reported. Requesting a check triggers a fresh Bluetooth read.
+
 ## v0.86.0
 
 - Compatible mowers and charging stations expose an automatic firmware installation switch. Installation and update checks are separate device settings.

@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.87** · See the reported update phase and last-check timestamp on compatible firmware entities.
 - **v0.86** · Control automatic firmware installation separately from update checks on compatible devices.
 - **v0.85** · Follow live firmware download and installation status on compatible devices.
 - **v0.84** · Keep Weather Timer settings current when the mower sends Bluetooth updates.
@@ -165,6 +166,7 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - **Automower appDrive** appears in the sidebar when a compatible mower is present. Select the mower, undock it and pause it. Hold and drag the joystick or use the arrow keys to drive. Releasing the control sends a zero-speed command. [Home Assistant custom panels](https://contributors.home-assistant.io/frontend/custom-ui/panel/)
 - On models with FOTA support, Home Assistant shows mower or charging station firmware and lets you check for and install an update prepared by the device. The command goes over Bluetooth. The device downloads its firmware over the connection supported by its model. [Husqvarna firmware update guide](https://www.husqvarna.com/uk/support/how-to-update-your-automower-firmware-ka-01099/)
 - On compatible firmware, the device page shows **Automatically install mower firmware** or **Automatically install charging station firmware**. These switches control the stored automatic installation setting for each device. The device handles update scheduling.
+- Firmware update entities include an `update_phase` attribute. When the device provides a timestamp, `last_check_epoch_seconds` contains the seconds reported by its firmware.
 - When the mower provides a valid position, you can enable its device tracker in Home Assistant.
 
 The Automower 420 is the reference model. Automated tests reproduce pairing and capability detection with a simulated mower. The [BLE protocol inventory](docs/ble.md) documents coverage and features awaiting verification on physical hardware.

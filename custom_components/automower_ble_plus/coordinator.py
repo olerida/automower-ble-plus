@@ -2148,7 +2148,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         data.pop(key, None)
         if (
             status := await async_read_firmware_status(
-                self.client, FIRMWARE_TARGETS[key]
+                self.client, FIRMWARE_TARGETS[key], include_last_check=True
             )
         ) is not None:
             data[key] = status
@@ -2170,6 +2170,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     await self.client.command(
                         Command(target.family, target.check_operation)
                     )
+                    self._firmware_status_pending.add(key)
+                    self._async_schedule_event_refresh()
                     return
 
                 if status.phase != UpdatePhase.READY or not expected_version:
@@ -2191,8 +2193,18 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise HomeAssistantError(
                     f"Firmware update request failed: {err}"
                 ) from err
+            previous = self.firmware_status(key)
             self.async_set_updated_data(
-                {**self.data, key: replace(status, phase=UpdatePhase.INSTALLING)}
+                {
+                    **self.data,
+                    key: replace(
+                        status,
+                        phase=UpdatePhase.INSTALLING,
+                        last_check_seconds=previous.last_check_seconds
+                        if previous
+                        else None,
+                    ),
+                }
             )
 
     async def async_confirm_error(self, expected_code: int) -> None:

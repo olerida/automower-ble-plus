@@ -1299,10 +1299,44 @@
     },
     "update": {
       "mower_firmware_update": {
-        "name": "Firmware del cortacésped"
+        "name": "Firmware del cortacésped",
+        "state_attributes": {
+          "update_phase": {
+            "name": "Fase de actualización",
+            "state": {
+              "disabled": "Desactivada",
+              "idle": "En espera",
+              "downloading": "Descargando",
+              "paused": "Descarga pausada",
+              "ready": "Lista para instalar",
+              "installing": "Instalando",
+              "scheduled": "Programada"
+            }
+          },
+          "last_check_epoch_seconds": {
+            "name": "Última búsqueda (marca de tiempo del equipo)"
+          }
+        }
       },
       "station_firmware_update": {
-        "name": "Firmware de la estación de carga"
+        "name": "Firmware de la estación de carga",
+        "state_attributes": {
+          "update_phase": {
+            "name": "Fase de actualización",
+            "state": {
+              "disabled": "Desactivada",
+              "idle": "En espera",
+              "downloading": "Descargando",
+              "paused": "Descarga pausada",
+              "ready": "Lista para instalar",
+              "installing": "Instalando",
+              "scheduled": "Programada"
+            }
+          },
+          "last_check_epoch_seconds": {
+            "name": "Última búsqueda (marca de tiempo del equipo)"
+          }
+        }
       }
     },
     "event": {

@@ -4668,6 +4668,7 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     check = Command(family, check_id)
     install = Command(family, install_id)
     subscribe = (Command(family, 16 if family == 5296 else 14), b"")
+    last_check = (Command(family, 12 if family == 5296 else 10), b"")
     activity = Command(4586, 3)
     client.values.update(
         {
@@ -4677,6 +4678,7 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
             (check, b""): b"",
             (install, b""): b"",
             subscribe: b"",
+            last_check: U32.pack(0xFFFFFFFF),
         }
     )
     monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
@@ -4693,9 +4695,16 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     assert [entity.key for entity in entities] == [key]
     updater = entities[0]
     assert updater.installed_version == updater.latest_version == "1.0"
+    assert updater.extra_state_attributes == {"update_phase": "idle"}
     probe = next(entity for entity in buttons if entity.key == f"{key}_check")
     assert probe.available
+    client.values[last_check] = U32.pack(1800000000)
     await probe.async_press()
+    await coordinator._event_refresh_task
+    assert updater.extra_state_attributes == {
+        "update_phase": "idle",
+        "last_check_epoch_seconds": 1800000000,
+    }
     assert (check, b"") in client.calls
     assert client.calls.count(subscribe) == 1
 
@@ -4703,14 +4712,16 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     client.values[version, b""] = b"2.0\0"
     if family == 5296:
         client.values[Command(family, 36), b""] = b"\x2a"
+    previous_refresh = coordinator._event_refresh_task
     coordinator._async_on_event(Event(family, 0, b"\x02"))
-    assert coordinator._event_refresh_task is None
+    assert coordinator._event_refresh_task is previous_refresh
     payload = pack("<BI64s", 2, 0, b"outdated")
     if family == 5296:
         payload += b"\x05"
     coordinator._async_on_event(Event(family, 0, payload))
     await coordinator._event_refresh_task
     assert updater.in_progress
+    assert updater.extra_state_attributes["update_phase"] == "downloading"
     assert updater.update_percentage == (42 if family == 5296 else None)
 
     client.values[state, b""] = b"\x04"
@@ -4729,6 +4740,10 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     await updater.async_install(None, False)
     assert (install, b"") in client.calls
     assert updater.in_progress
+    assert updater.extra_state_attributes == {
+        "update_phase": "installing",
+        "last_check_epoch_seconds": 1800000000,
+    }
     client.values[state, b""] = b"\x01"
     client.values[installed, b""] = b"2.0\0"
     coordinator._async_on_event(Event(family, 0, pack("<BI64s", 1, 0, b"")))

@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from enum import IntEnum
 
-from .features import GET_FIRMWARE, U8, Reading
-from .transport import AutomowerClient, CommandRejected
+from .features import GET_FIRMWARE, U8, U32, Reading
+from .transport import AutomowerClient, CommandRejected, MowerConnectionError
 from .wire import Command, Event
 
 FIRMWARE_UPDATE_REQUIRED = "firmware_update_required"
@@ -33,15 +33,16 @@ class FirmwareTarget:
     install_operation: int
     installed: Command
     status_subscription: Command
+    last_check_operation: int
     progress_operation: int | None = None
 
 
 FIRMWARE_TARGETS = {
     "mower_firmware_update": FirmwareTarget(
-        5296, 6, 9, 8, 10, GET_FIRMWARE, Command(5296, 16), 36
+        5296, 6, 9, 8, 10, GET_FIRMWARE, Command(5296, 16), 12, 36
     ),
     "station_firmware_update": FirmwareTarget(
-        6244, 4, 7, 6, 8, Command(6552, 13), Command(6244, 14)
+        6244, 4, 7, 6, 8, Command(6552, 13), Command(6244, 14), 10
     ),
 }
 
@@ -65,10 +66,11 @@ class FirmwareStatus:
     installed: str
     offered: str | None
     progress: int | None
+    last_check_seconds: int | None = None
 
 
 async def async_read_firmware_status(
-    client: AutomowerClient, target: FirmwareTarget
+    client: AutomowerClient, target: FirmwareTarget, *, include_last_check: bool = False
 ) -> FirmwareStatus | None:
     """Read the device's own update state and versions."""
     available = Reading(Command(target.family, 1), U8)
@@ -102,4 +104,14 @@ async def async_read_firmware_status(
         else:
             if reported <= 100:
                 progress = reported
-    return FirmwareStatus(phase, installed, offered, progress)
+    last_check = None
+    if include_last_check:
+        reader = Reading(Command(target.family, target.last_check_operation), U32)
+        try:
+            reported_check = reader.decode(await client.command(reader.command))
+        except CommandRejected, MowerConnectionError, ValueError:
+            pass
+        else:
+            if 0 < reported_check < 0xFFFFFFFF:
+                last_check = reported_check
+    return FirmwareStatus(phase, installed, offered, progress, last_check)

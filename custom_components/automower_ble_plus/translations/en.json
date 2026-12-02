@@ -1299,10 +1299,44 @@
     },
     "update": {
       "mower_firmware_update": {
-        "name": "Mower firmware"
+        "name": "Mower firmware",
+        "state_attributes": {
+          "update_phase": {
+            "name": "Update phase",
+            "state": {
+              "disabled": "Disabled",
+              "idle": "Idle",
+              "downloading": "Downloading",
+              "paused": "Download paused",
+              "ready": "Ready to install",
+              "installing": "Installing",
+              "scheduled": "Scheduled"
+            }
+          },
+          "last_check_epoch_seconds": {
+            "name": "Last check (device timestamp)"
+          }
+        }
       },
       "station_firmware_update": {
-        "name": "Charging station firmware"
+        "name": "Charging station firmware",
+        "state_attributes": {
+          "update_phase": {
+            "name": "Update phase",
+            "state": {
+              "disabled": "Disabled",
+              "idle": "Idle",
+              "downloading": "Downloading",
+              "paused": "Download paused",
+              "ready": "Ready to install",
+              "installing": "Installing",
+              "scheduled": "Scheduled"
+            }
+          },
+          "last_check_epoch_seconds": {
+            "name": "Last check (device timestamp)"
+          }
+        }
       }
     },
     "event": {
