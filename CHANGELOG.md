@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.91.0
+
+- Compatible mowers refresh headlights, ultrasonic sensors, GPS-assisted navigation and FlexiFence as they report changes over Bluetooth.
+- FlexiFence notifications use the protocol variant detected on the mower. The Automower 420 G3 profile declares notifications for FlexiFence and ultrasonic sensors where those accessories are available.
+
 ## v0.90.0
 
 - ECO mode and the mower house setting refresh over Bluetooth when supported firmware reports a change. The known Automower 420 G3 profile uses the legacy charging station subscription.

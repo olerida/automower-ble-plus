@@ -1927,6 +1927,106 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("loop_family", "headlight_event"), [(5926, 3), (6050, 4)])
+async def test_accessory_settings_follow_supported_notifications(
+    tmp_path, monkeypatch, loop_family, headlight_event
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    subscriptions = {
+        4722: 6,
+        4728: 3,
+        4732: 6,
+        loop_family: 5,
+    }
+    client.values.update(
+        {
+            (Command(family, operation), b""): b""
+            for family, operation in subscriptions.items()
+        }
+    )
+    client.values.update(
+        {
+            (Command(4722, 0), b""): b"\x01",
+            (Command(4722, 2), b""): b"\x00",
+            (Command(4722, 4), b""): b"\x00",
+            (Command(4722, 11), b""): b"\x00",
+            (Command(4728, 0), b""): b"\x01",
+            (Command(4728, 1), b""): b"\x00",
+            (Command(4732, 0), b""): b"\x01",
+            (Command(4732, 2), b""): b"\x00",
+            (Command(4732, 3), b""): b"\x00",
+            (Command(loop_family, 0), b""): b"\x01",
+            (Command(loop_family, 2), b""): b"\x00",
+        }
+    )
+    if headlight_event == 4:
+        client.values[Command(4698, 9), b""] = b"\x1b\x01"
+        monkeypatch.setattr(
+            client,
+            "main_node_version",
+            AsyncMock(return_value="40.14_Main-App-P22_102.14"),
+        )
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        assert all(
+            (Command(family, operation), b"") not in client.calls
+            for family, operation in subscriptions.items()
+        )
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        assert all(
+            client.calls.count((Command(family, operation), b"")) == 1
+            for family, operation in subscriptions.items()
+        )
+        other_loop = 6050 if loop_family == 5926 else 5926
+        assert (Command(other_loop, 5), b"") not in client.calls
+
+        coordinator._async_on_event(Event(other_loop, 0, b"\x01\x01"))
+        coordinator._async_on_event(Event(4722, 0, b"\x01\x01"))
+        coordinator._async_on_event(Event(4728, 0, b"\x02\x01"))
+        assert coordinator._event_refresh_task is None
+
+        client.values.update(
+            {
+                (Command(4722, 2), b""): b"\x03",
+                (Command(4722, 4), b""): b"\x01",
+                (Command(4722, 11), b""): b"\x01",
+                (Command(4728, 1), b""): b"\x01",
+                (Command(4732, 2), b""): b"\x01",
+                (Command(4732, 3), b""): b"\x02",
+                (Command(loop_family, 2), b""): b"\x01",
+            }
+        )
+        for family in subscriptions:
+            length = headlight_event if family == 4722 else 2
+            coordinator._async_on_event(Event(family, 0, bytes(length)))
+        await coordinator._event_refresh_task
+        assert coordinator.data["headlight_schedule"] == 3
+        assert coordinator.data["headlight_error_indication"] == 1
+        if headlight_event == 4:
+            assert coordinator.data["headlight_theme"] == 1
+        else:
+            assert "headlight_theme" not in coordinator.data
+        assert coordinator.data["ultrasonic"] == 1
+        assert coordinator.data["gps_assisted_navigation"] == 1
+        assert coordinator.data["gps_navigation_status"] == 2
+        assert coordinator.data["flexifence"] == 1
+
+        client.values[Command(loop_family, 0), b""] = b"\x00"
+        coordinator._async_on_event(Event(loop_family, 0, b"\x01\x00"))
+        await coordinator._event_refresh_task
+        assert "flexifence" not in coordinator.data
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("firmware", "operation", "event_id", "payload"),
     [

@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.91** · Headlights, ultrasonic sensors, GPS-assisted navigation and FlexiFence refresh when supported mowers report Bluetooth changes.
 - **v0.90** · ECO mode and the mower house setting refresh when a compatible mower reports a change over Bluetooth.
 - **v0.89** · Cutting height and TargetHeight refresh from Bluetooth notifications on compatible mowers, including the Automower 420 G3.
 - **v0.88** · See whether the mower or charging station is connected for firmware updates.

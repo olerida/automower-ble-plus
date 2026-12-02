@@ -118,6 +118,7 @@ from .exit_angles import (
 )
 from .faults import CONFIRM_ERROR, FAULT_READINGS
 from .features import (
+    ACCESSORY_SETTINGS_EVENTS,
     CONNECT_ENABLED_KEY,
     CONNECT_FAMILY,
     EXIT_ANGLE_KEYS,
@@ -146,6 +147,7 @@ from .features import (
     Reading,
     Setting,
     SettingVariant,
+    accessory_settings_update,
     settings_for_model,
 )
 from .firmware import FirmwareProfile, get_firmware_profile
@@ -451,6 +453,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._weather_timer_refresh_pending = False
         self._cutting_refresh_pending = False
         self._station_settings_refresh_pending = False
+        self._accessory_settings_pending: set[str] = set()
         self._firmware_status_pending: set[str] = set()
         self._work_area_refresh_pending = False
         self.wire_test: WireTest | None = None
@@ -909,6 +912,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         elif CUTTING_EVENTS in self._active_subscriptions and is_cutting_update(event):
             self._cutting_refresh_pending = True
             self._async_schedule_event_refresh()
+        elif accessory_keys := accessory_settings_update(
+            event, self._active_subscriptions
+        ):
+            self._accessory_settings_pending.update(accessory_keys)
+            self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -1008,6 +1016,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._weather_timer_refresh_pending
             or self._cutting_refresh_pending
             or self._station_settings_refresh_pending
+            or self._accessory_settings_pending
             or self._firmware_status_pending
             or self._work_area_refresh_pending
             or self._map_refresh_pending
@@ -1068,6 +1077,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._station_settings_refresh_pending = bool(
             STATION_SETTING_KEYS & (self.data or {}).keys()
         )
+        for _, keys, _ in ACCESSORY_SETTINGS_EVENTS.values():
+            self._accessory_settings_pending.update(keys & (self.data or {}).keys())
         self._firmware_status_pending.update(
             FIRMWARE_TARGETS.keys() & (self.data or {})
         )
@@ -1099,6 +1110,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (CUTTING_EVENTS,)
         if self.data and STATION_SETTING_KEYS & self.data.keys():
             commands += STATION_SETTINGS_SUBSCRIPTIONS
+        commands += tuple(
+            command
+            for command, keys, _ in ACCESSORY_SETTINGS_EVENTS.values()
+            if any(
+                (variant := self.setting_variants.get(key)) is not None
+                and variant.read.command.family == command.family
+                for key in keys
+            )
+        )
         commands += tuple(
             target.status_subscription
             for key, target in FIRMWARE_TARGETS.items()
@@ -1329,6 +1349,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 ):
                     self._station_settings_refresh_pending = False
                     await self._async_refresh_settings(data, STATION_SETTING_KEYS)
+                if self._accessory_settings_pending and self.client.is_connected():
+                    keys = frozenset(self._accessory_settings_pending)
+                    self._accessory_settings_pending.clear()
+                    await self._async_refresh_settings(data, keys)
+                    if "gps_assisted_navigation" in keys and self.client.is_connected():
+                        with suppress(
+                            CommandRejected, MowerConnectionError, ValueError
+                        ):
+                            await self._async_refresh_gps_navigation(data)
                 if self._cutting_refresh_pending and self.client.is_connected():
                     self._cutting_refresh_pending = False
                     await self._async_refresh_settings(data, CUTTING_SETTING_KEYS)

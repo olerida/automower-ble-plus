@@ -11,7 +11,7 @@ from .models import (
     MOTION_ALARM_MODELS,
     STARTING_POINT_COUNTS,
 )
-from .wire import Command
+from .wire import Command, Event
 
 U8 = Struct("<B")
 I16 = Struct("<h")
@@ -47,6 +47,36 @@ IS_DAYLIGHT = Command(5472, 2)
 CONNECT_FAMILY = 4738
 CONNECT_ENABLED_KEY = "automower_connect_enabled"
 STARTUP_SEQUENCE_REQUIRED = "startup_sequence_required"
+
+ACCESSORY_SETTINGS_EVENTS = {
+    4722: (
+        Command(4722, 6),
+        frozenset(
+            {"headlight_schedule", "headlight_error_indication", "headlight_theme"}
+        ),
+        (3, 4),
+    ),
+    4728: (Command(4728, 3), frozenset({"ultrasonic"}), (2,)),
+    4732: (Command(4732, 6), frozenset({"gps_assisted_navigation"}), (2,)),
+    5926: (Command(5926, 5), frozenset({"flexifence"}), (2,)),
+    6050: (Command(6050, 5), frozenset({"flexifence"}), (2,)),
+}
+
+
+def accessory_settings_update(
+    event: Event, subscriptions: set[Command]
+) -> frozenset[str]:
+    """Return the settings to reread after a valid notification."""
+    if (accessory := ACCESSORY_SETTINGS_EVENTS.get(event.family)) is not None:
+        command, keys, sizes = accessory
+        if (
+            command in subscriptions
+            and event.event_id == 0
+            and len(event.payload) in sizes
+            and all(value in (0, 1) for value in event.payload[:2])
+        ):
+            return keys
+    return frozenset()
 
 
 @dataclass(frozen=True, slots=True)
