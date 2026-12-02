@@ -133,6 +133,7 @@ from .features import (
     MODEL,
     READINGS,
     SET_LEGACY_BOUNDARY_CORRIDOR,
+    STARTUP_SEQUENCE_REQUIRED,
     STATISTIC_KEYS,
     STATISTICS,
     THEFT_STATUS_READINGS,
@@ -356,12 +357,16 @@ _IS_OPERATOR_LOGGED_IN = Command(4664, 3)
 _SET_OPERATOR_PIN = Command(4664, 5)
 _START_SPOT_CUTTING = Command(4710, 7)
 _MOWER_EVENTS = Command(4586, 7)
+_SYSTEM_EVENTS = Command(4698, 32)
+_STARTUP_REQUIRED_UPDATED = 1
 _MOWER_STATUS_READINGS = {
     **FAULT_READINGS,
     "operation_mode": READINGS["operation_mode"],
     "mower_inactive_reason": Reading(Command(4586, 19), U8),
     FIRMWARE_UPDATE_REQUIRED: Reading(Command(4698, 20), U8),
+    STARTUP_SEQUENCE_REQUIRED: Reading(Command(4698, 2), U8),
 }
+_BOOLEAN_MOWER_STATUS = {FIRMWARE_UPDATE_REQUIRED, STARTUP_SEQUENCE_REQUIRED}
 _MOWER_MODE_UPDATED = 0
 _INACTIVE_REASON_UPDATED = 5
 _MESSAGE_EVENTS = Command(4730, 4)
@@ -834,6 +839,13 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             ):
                 self._calendar_update_pending = True
             self._async_schedule_event_refresh()
+        elif (
+            event.family == _SYSTEM_EVENTS.family
+            and _SYSTEM_EVENTS in self._active_subscriptions
+            and event.event_id == _STARTUP_REQUIRED_UPDATED
+            and event.payload in (b"\x00", b"\x01")
+        ):
+            self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -981,7 +993,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         )
         self._statistics_refresh_pending = "total_running_time" in (self.data or {})
 
-    async def _async_subscribe_events(self, *, active_work_area: bool = False) -> None:
+    async def _async_subscribe_events(
+        self, *, active_work_area: bool = False, startup_status: bool = False
+    ) -> None:
         profile = self.firmware_profile
         commands = (
             (_MOWER_EVENTS, _CALENDAR_EVENTS, PLANNER_EVENTS)
@@ -992,6 +1006,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (APPDRIVE_EVENTS,)
         if active_work_area:
             commands += (WORK_AREA_EVENTS,)
+        if startup_status:
+            commands += (_SYSTEM_EVENTS,)
         if (
             self._gps_tracking
             and self.data
@@ -1148,8 +1164,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         continue
                     try:
                         value = await self._read(reading)
-                        if key == FIRMWARE_UPDATE_REQUIRED and value not in (0, 1):
-                            raise ValueError("Invalid firmware update requirement")
+                        if key in _BOOLEAN_MOWER_STATUS and value not in (0, 1):
+                            raise ValueError(f"Invalid mower status for {key}")
                         data[key] = value
                     except CommandRejected as err:
                         if err.unsupported:
@@ -1179,7 +1195,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 await self._async_refresh_active_work_area(data)
                 if self.client.is_connected():
                     await self._async_subscribe_events(
-                        active_work_area=ACTIVE_WORK_AREA_ID in data
+                        active_work_area=ACTIVE_WORK_AREA_ID in data,
+                        startup_status=STARTUP_SEQUENCE_REQUIRED in data,
                     )
                 data["message_events"] = int(
                     _MESSAGE_EVENTS in self._active_subscriptions

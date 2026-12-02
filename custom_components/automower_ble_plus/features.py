@@ -46,6 +46,7 @@ VISION_POSITIONING_AVAILABLE = Command(6170, 14)
 IS_DAYLIGHT = Command(5472, 2)
 CONNECT_FAMILY = 4738
 CONNECT_ENABLED_KEY = "automower_connect_enabled"
+STARTUP_SEQUENCE_REQUIRED = "startup_sequence_required"
 
 
 @dataclass(frozen=True, slots=True)

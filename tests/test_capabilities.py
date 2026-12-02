@@ -4384,6 +4384,45 @@ async def test_cellular_modem_activation_requires_live_availability(
 
 
 @pytest.mark.asyncio
+async def test_initial_mower_setup_status_refreshes_after_ble_event(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    read_status = (Command(4698, 2), b"")
+    subscribe = (Command(4698, 32), b"")
+    client.values.update({read_status: b"\x01", subscribe: b""})
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await binary_sensor.async_setup_entry(hass, entry, entities.extend)
+        alert = next(
+            entity for entity in entities if entity.key == "startup_sequence_required"
+        )
+        assert alert.available and alert.is_on
+        assert client.calls.count(subscribe) == 1
+
+        coordinator._async_on_event(Event(4698, 1, b"\x02"))
+        assert coordinator._event_refresh_task is None
+        client.values[read_status] = b"\x00"
+        coordinator._async_on_event(Event(4698, 1, b"\x01"))
+        await coordinator._event_refresh_task
+        assert alert.available and alert.is_on is False
+        assert (Command(4698, 0), b"") not in client.calls
+
+        client.values[read_status] = b"\x02"
+        await coordinator.async_refresh()
+        assert not alert.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_required_firmware_alert_uses_the_mower_flag(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

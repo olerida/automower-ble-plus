@@ -13,7 +13,7 @@ from .connect_module import CELLULAR_MODEM_ENABLED
 from .coordinator import MowerEntry
 from .entity import MowerValueEntity, async_add_detected
 from .epos import EPOS_BINARY_KEYS
-from .features import CONNECT_ENABLED_KEY
+from .features import CONNECT_ENABLED_KEY, STARTUP_SEQUENCE_REQUIRED
 from .fota import FIRMWARE_UPDATE_REQUIRED
 from .station import STATION_CONNECTED
 from .vision import VISION_STATUS_KEYS
@@ -56,8 +56,8 @@ async def async_setup_entry(
     async_add_detected(
         entry,
         add_entities,
-        {FIRMWARE_UPDATE_REQUIRED: None},
-        lambda key, _: FirmwareUpdateRequiredSensor(entry.runtime_data, key),
+        {FIRMWARE_UPDATE_REQUIRED: None, STARTUP_SEQUENCE_REQUIRED: None},
+        lambda key, _: MowerProblemSensor(entry.runtime_data, key),
     )
     if all(
         setting.key != CONNECT_ENABLED_KEY for setting in entry.runtime_data.settings
@@ -137,8 +137,8 @@ class DiagnosticStatusSensor(MowerValueEntity, BinarySensorEntity):
         return value == 1 if value in (0, 1) else None
 
 
-class FirmwareUpdateRequiredSensor(DiagnosticStatusSensor):
-    """Report a firmware requirement independently of package availability."""
+class MowerProblemSensor(DiagnosticStatusSensor):
+    """Report an unresolved condition reported by the mower."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 

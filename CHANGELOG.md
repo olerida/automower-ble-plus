@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.82.0
+
+- **Initial mower setup required** reports when the mower's first-time installation wizard is still pending.
+
 ## v0.81.0
 
 - **Automower Maps → Mowing settings** can reset saved progress for a compatible systematic work area. Home Assistant checks that the area and displayed percentage still match before resetting and reads back the result.

@@ -455,6 +455,9 @@
       }
     },
     "binary_sensor": {
+      "startup_sequence_required": {
+        "name": "Instalación inicial del cortacésped pendiente"
+      },
       "cellular_modem_enabled": {
         "name": "Módem móvil activado"
       },

@@ -455,6 +455,9 @@
       }
     },
     "binary_sensor": {
+      "startup_sequence_required": {
+        "name": "Initial mower setup required"
+      },
       "cellular_modem_enabled": {
         "name": "Cellular modem enabled"
       },

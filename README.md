@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.82** · See when the mower still needs its first-time setup.
 - **v0.81** · Reset a compatible systematic work area's saved progress in **Automower Maps**.
 - **v0.80** · Rename a compatible work area in **Automower Maps**.
 - **v0.79** · Turn mowing on or off for a compatible work area from **Automower Maps**.
