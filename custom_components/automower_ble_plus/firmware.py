@@ -60,6 +60,7 @@ class FirmwareProfile:
     station_link_status: int = 0
     docking_status_events: int = 0
     docking_map_writable: int = 0
+    clear_work_area_progress: int = 0
 
 
 @cache
@@ -203,5 +204,11 @@ def get_firmware_profile(
         connect_pairing_code=int(
             result.connect_pairing_code
             and all(profile and profile.connect_pairing_code for profile in releases)
+        ),
+        clear_work_area_progress=int(
+            result.clear_work_area_progress
+            and all(
+                profile and profile.clear_work_area_progress for profile in releases
+            )
         ),
     )

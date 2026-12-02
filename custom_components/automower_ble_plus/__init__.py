@@ -163,7 +163,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             vol.Required("mission_id"): mission,
             vol.Required("expected_name"): cv.string,
         },
-        "reset_work_area_progress": {vol.Required("mission_id"): mission},
+        "reset_work_area_progress": {
+            vol.Required("mission_id"): mission,
+            vol.Inclusive("map_context", "mapped_progress"): vol.Schema(
+                selected_feature
+            ),
+            vol.Inclusive("expected_progress", "mapped_progress"): _bounded_integer(
+                1, 100
+            ),
+        },
         "get_work_area_mowing": {vol.Required("mission_id"): mission},
         "get_installations": page_schema,
         "activate_installation": {

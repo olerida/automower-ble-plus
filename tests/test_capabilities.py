@@ -3,6 +3,7 @@
 import asyncio
 import gzip
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import md5
 from pathlib import Path
@@ -4875,6 +4876,10 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     client.calls.append((operation, payload))
                     client.values[Command(5604, 31), payload[:4]] = payload[4:]
                     return b""
+                if operation == Command(5604, 28):
+                    client.calls.append((operation, payload))
+                    client.values[Command(5604, 15), payload] = b"\0"
+                    return b""
                 mission_fields = {7: "name", 11: "area", 18: "schedulable"}
                 writable_fields = {8: "name", 12: "area", 19: "schedulable"}
                 if operation.family == 5604 and operation.operation in mission_fields:
@@ -5115,6 +5120,37 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             )
             assert settings_with_progress["can_mow_until_complete"]
             assert settings_with_progress["progress_percent"] == 36
+            assert "can_reset_progress" not in settings_with_progress
+            reset = {
+                **completion_request,
+                "expected_progress": 36,
+            }
+
+            async def reset_progress(**changes):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "reset_work_area_progress",
+                    {**reset, **changes},
+                    blocking=True,
+                )
+
+            with pytest.raises(HomeAssistantError, match="does not support resetting"):
+                await reset_progress()
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    coordinator,
+                    "firmware_profile",
+                    replace(coordinator.firmware_profile, clear_work_area_progress=1),
+                )
+                assert (await map_action("get_map_work_area_mowing", **request_drop))[
+                    "can_reset_progress"
+                ]
+                with pytest.raises(HomeAssistantError, match="progress changed"):
+                    await reset_progress(expected_progress=35)
+                assert (Command(5604, 28), mission) not in client.calls
+                await reset_progress()
+                assert client.calls.count((Command(5604, 28), mission)) == 1
+                assert client.values[mission_progress] == b"\0"
             progress_context = {
                 "entity_id": target["entity_id"],
                 "mission_id": 20,

@@ -540,7 +540,11 @@ async def async_read_active_work_area(
 
 
 async def async_reset_work_area_progress(
-    client: AutomowerClient, mission_id: int
+    client: AutomowerClient,
+    mission_id: int,
+    *,
+    expected_progress: int | None = None,
+    confirm_context: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Clear one work area's saved progress and read its counter back."""
     if not await async_work_areas_available(client):
@@ -549,7 +553,13 @@ async def async_reset_work_area_progress(
     progress = U8.unpack(await client.command(_PROGRESS, identity))[0]
     if progress > 100:
         raise ValueError("The mower did not report a valid work area progress")
+    if expected_progress is not None and progress != expected_progress:
+        raise ValueError(
+            "The work area progress changed. Read it again before resetting"
+        )
     if progress:
+        if confirm_context is not None:
+            await confirm_context()
         await client.command(_CLEAR_PROGRESS, identity)
         if U8.unpack(await client.command(_PROGRESS, identity))[0] != 0:
             raise ValueError(

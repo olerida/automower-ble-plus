@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.81.0
+
+- **Automower Maps → Mowing settings** can reset saved progress for a compatible systematic work area. Home Assistant checks that the area and displayed percentage still match before resetting and reads back the result.
+
 ## v0.80.0
 
 - Rename a compatible work area from **Automower Maps → Mowing settings**. The map shows the name stored on the mower after saving and when reopened.

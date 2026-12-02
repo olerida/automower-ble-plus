@@ -1730,6 +1730,14 @@
       "name": "Reset work area progress",
       "description": "Clear the saved progress of the selected work area.",
       "fields": {
+        "map_context": {
+          "name": "Map context",
+          "description": "Optional map revision and feature ID. Provide the expected percentage with this context."
+        },
+        "expected_progress": {
+          "name": "Expected progress",
+          "description": "The percentage shown before requesting a reset."
+        },
         "mission_id": {
           "name": "Work area ID",
           "description": "ID returned by Read work areas."

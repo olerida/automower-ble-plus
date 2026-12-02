@@ -3366,6 +3366,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         )
                     ) is not None:
                         result["progress_percent"] = progress
+                        if profile and profile.clear_work_area_progress:
+                            result["can_reset_progress"] = True
             if pattern is not None:
                 transport = (
                     await self.hass.async_add_executor_job(
@@ -3459,9 +3461,44 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 ) from err
         return {"progress_percent": progress}
 
-    async def async_clear_work_area_progress(self, mission_id: int) -> None:
+    async def async_clear_work_area_progress(
+        self,
+        mission_id: int,
+        map_context: dict | None = None,
+        expected_progress: int | None = None,
+    ) -> None:
         """Reset the selected area's progress tracker."""
-        await self._async_call_work_area(async_reset_work_area_progress, mission_id)
+        if map_context is None:
+            await self._async_call_work_area(async_reset_work_area_progress, mission_id)
+            return
+        if not (
+            self.firmware_profile and self.firmware_profile.clear_work_area_progress
+        ):
+            raise HomeAssistantError(
+                "This mower does not support resetting map progress"
+            )
+        feature_id = map_context["feature_id"]
+        installation_id = map_context.get("expected_installation_id")
+        async with self._async_map_revision(
+            map_context["expected_checksum"],
+            installation_id,
+            kind=MapKind(map_context.get("map_type", MapKind.SITE.value)),
+        ):
+
+            async def confirm() -> None:
+                await self._async_confirm_map_installation(installation_id)
+                await async_confirm_linked_area(self.client, mission_id, feature_id)
+
+            await confirm()
+            if await self._async_check_work_area(mission_id) != 2:
+                raise ValueError("Only systematic work areas have progress to reset")
+            await async_reset_work_area_progress(
+                self.client,
+                mission_id,
+                expected_progress=expected_progress,
+                confirm_context=confirm,
+            )
+            await confirm()
 
     async def _async_call_work_area[T](
         self, operation: Callable[..., Awaitable[T]], *args

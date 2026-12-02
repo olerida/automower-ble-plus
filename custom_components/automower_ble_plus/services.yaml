@@ -333,6 +333,15 @@ reset_work_area_progress:
           max: 4294967295
           step: 1
           mode: box
+    map_context:
+      selector:
+        object:
+    expected_progress:
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
 get_work_area_mowing:
   target:
     entity:

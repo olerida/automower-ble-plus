@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+REA identified the app's `Missions.ClearProgress` backend action (`ev_74faa107c0962169f6d1731409218fddfd11d452a351a12bedbb5f5a64ba5469`). In 111 TIF profiles the same operation is available over BLE as 5604:28. Home Assistant checks the firmware declaration, map revision, installation, mission link and displayed percentage before sending that command. It verifies that the mower reports zero on readback. The other 28 profiles with a progress read can display the percentage.
+
 Automower Connect changes the mission's `Name` attribute when renaming a work area (`ev_0d1234ea09012c7c43d09d20487e739d92d3495cf59ed7f70a2bc9472a71f633`). All 139 TIF profiles that declare `Missions.GetName` (5604:7) also declare `SetName` (5604:8). **Automower Maps** verifies the current name and the link to the reviewed polygon before writing. It reads back the saved name and uses the mission catalogue to display the name of a uniquely linked area when reopening the map.
 
 Automower Connect displays an inactive-area notice in its schedule editor (`ev_e61055cf437569bf1638caff79c650139fe38c482040e6c5ec2cb9441b263ca2`). In 101 TIF profiles `Missions.GetEnabled` (5604:31) and `Missions.SetEnabled` (5604:32) provide a Boolean setting for an individual work area. **Automower Maps** shows this setting after a valid Bluetooth read. It checks the reviewed map revision and linked mission, compares the current value and reads back the new state. Area start commands separately verify the current enabled state.

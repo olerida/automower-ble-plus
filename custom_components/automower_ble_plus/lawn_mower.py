@@ -219,9 +219,16 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         """Read the area's saved progress and recent mowing timestamps."""
         return await self.coordinator.async_work_area_status(mission_id)
 
-    async def async_reset_work_area_progress(self, mission_id: int) -> None:
+    async def async_reset_work_area_progress(
+        self,
+        mission_id: int,
+        map_context: dict | None = None,
+        expected_progress: int | None = None,
+    ) -> None:
         """Reset the saved progress for this area."""
-        await self.coordinator.async_clear_work_area_progress(mission_id)
+        await self.coordinator.async_clear_work_area_progress(
+            mission_id, map_context, expected_progress
+        )
 
     async def async_get_work_area_mowing(self, mission_id: int) -> dict:
         """Return the supported settings for one mowing area."""

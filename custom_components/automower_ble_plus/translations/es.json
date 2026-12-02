@@ -1730,6 +1730,14 @@
       "name": "Reiniciar progreso del área",
       "description": "Borra el progreso guardado del área seleccionada.",
       "fields": {
+        "map_context": {
+          "name": "Datos del mapa",
+          "description": "Revisión del mapa e ID del elemento opcionales. Indica también el porcentaje esperado."
+        },
+        "expected_progress": {
+          "name": "Progreso esperado",
+          "description": "Porcentaje mostrado antes de solicitar el reinicio."
+        },
         "mission_id": {
           "name": "ID del área de trabajo",
           "description": "ID devuelto por Leer áreas de trabajo."

@@ -43,6 +43,8 @@ const COPY = {
     mowSecondary: "Mow secondary area", startMowing: "Start mowing",
     mowDuration: "Mowing duration", hours: "hours",
     mowingProgress: "Mowing progress", progressUnavailable: "Mowing progress unavailable",
+    resetProgress: "Reset progress", resetProgressDetail: "The next systematic cut in this area will start from zero.",
+    progressReset: "Mowing progress reset.",
     noTransport: "No transport path to this area",
     moveToSecondary: "Place the mower inside this area before starting. Return it to the charging station when mowing ends.",
     secondaryUntilBattery: "The mower will cut until the battery runs low.",
@@ -108,6 +110,8 @@ const COPY = {
     mowSecondary: "Segar área secundaria", startMowing: "Empezar a segar",
     mowDuration: "Duración del corte", hours: "horas",
     mowingProgress: "Progreso del corte", progressUnavailable: "Progreso del corte no disponible",
+    resetProgress: "Reiniciar progreso", resetProgressDetail: "El próximo corte sistemático de esta área empezará desde cero.",
+    progressReset: "Progreso del corte reiniciado.",
     noTransport: "El área no tiene camino de transporte",
     moveToSecondary: "Coloca el cortacésped dentro del área antes de empezar. Llévalo de vuelta a la estación de carga cuando termine.",
     secondaryUntilBattery: "El cortacésped segará hasta que quede poca batería.",
@@ -411,6 +415,7 @@ class AutomowerMaps extends HTMLElement {
             <div id="mowing-progress" hidden>
               <p id="mowing-progress-label" role="status"></p>
               <progress id="mowing-progress-bar" max="100" aria-labelledby="mowing-progress-label"></progress>
+              <button type="button" id="reset-progress" data-text="resetProgress" hidden></button>
             </div>
             <p id="mowing-empty" data-text="mowingEmpty" hidden></p>
             <div id="mowing-fields" hidden>
@@ -427,6 +432,14 @@ class AutomowerMaps extends HTMLElement {
               <button type="button" id="mowing-close" data-text="close"></button>
             </div>
             <p id="mowing-result" role="status" aria-live="polite" hidden></p>
+          </form>
+        </dialog>
+        <dialog id="reset-progress-dialog" aria-labelledby="reset-progress-title" aria-describedby="reset-progress-detail">
+          <h2 id="reset-progress-title" data-text="resetProgress"></h2>
+          <p id="reset-progress-detail" data-text="resetProgressDetail"></p>
+          <form method="dialog" class="actions">
+            <button value="cancel" data-text="cancel" autofocus></button>
+            <button value="reset" class="danger" data-text="resetProgress"></button>
           </form>
         </dialog>
         <dialog id="secondary-dialog" aria-labelledby="secondary-title" aria-describedby="secondary-detail">
@@ -515,6 +528,17 @@ class AutomowerMaps extends HTMLElement {
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
     ui["mowing-dialog"].addEventListener("close", () => clearTimeout(this.mowingProgressTimer));
+    ui["reset-progress"].addEventListener("click", () => {
+      if (this.busy || ui["reset-progress"].hidden) return;
+      this.progressToReset = this.mowingDisplayedProgress;
+      ui["reset-progress-dialog"].returnValue = "cancel";
+      ui["reset-progress-dialog"].showModal();
+    });
+    ui["reset-progress-dialog"].addEventListener("close", () => {
+      if (ui["reset-progress-dialog"].returnValue === "reset" && ui["mowing-dialog"].open) {
+        this._resetMowingProgress(this.progressToReset);
+      }
+    });
     ui["mow-for"].addEventListener("click", () =>
       this._startMappedMowing({minutes: Number(ui["mow-duration"].value)}));
     ui["mow-until-complete"].addEventListener("click", () => {
@@ -1273,6 +1297,8 @@ class AutomowerMaps extends HTMLElement {
   _showMowingProgress(value) {
     const bar = this.ui["mowing-progress-bar"];
     const available = Number.isInteger(value);
+    this.mowingDisplayedProgress = available ? value : null;
+    this.ui["reset-progress"].hidden = !this.mowingSnapshot.can_reset_progress || !available || value === 0;
     bar.hidden = !available;
     if (available) bar.value = value;
     this.ui["mowing-progress-label"].textContent = available
@@ -1306,6 +1332,32 @@ class AutomowerMaps extends HTMLElement {
       }
       this._scheduleMowingProgress();
     }, MOWING_PROGRESS_INTERVAL_MS);
+  }
+
+  async _resetMowingProgress(expected) {
+    if (this.busy || !this.mowingSnapshot.can_reset_progress || !Number.isInteger(expected) || expected <= 0) return;
+    const snapshot = this.mowingSnapshot;
+    const ui = this.ui;
+    const note = ui["mowing-result"];
+    this.busy = true;
+    note.hidden = true;
+    for (const control of ui["mowing-form"].elements) control.disabled = true;
+    try {
+      await this._action("reset_work_area_progress", {
+        mission_id: snapshot.mission_id, map_context: this.mowingTarget, expected_progress: expected,
+      }, false);
+      this._showMowingProgress(0);
+      note.textContent = this.copy.progressReset;
+      note.dataset.error = "false";
+    } catch (error) {
+      note.textContent = error.message || this.copy.failed;
+      note.dataset.error = "true";
+    } finally {
+      this.busy = false;
+      for (const control of ui["mowing-form"].elements) control.disabled = false;
+      note.hidden = false;
+      this._scheduleMowingProgress();
+    }
   }
 
   _renderMowingValue() {

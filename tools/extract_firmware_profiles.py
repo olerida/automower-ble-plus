@@ -656,10 +656,11 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         station_link_status,
         docking_status_events,
         docking_map_writable,
+        int(mission_operations.get("ClearProgress") == "28"),
     )
     return (
         result
-        if any(result[:-27])
+        if any(result[:-28])
         or boundary_corridor_read >= 0
         or passage_cutting_read
         or wire_test_states
@@ -685,6 +686,7 @@ def capabilities(profile: dict) -> tuple[int | str, ...] | None:
         or station_link_status
         or docking_status_events
         or docking_map_writable
+        or result[-1]
         else None
     )
 
