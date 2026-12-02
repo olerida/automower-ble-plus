@@ -1177,6 +1177,54 @@ async def test_native_route_controls_follow_the_passage_mowing_rule(
 
 
 @pytest.mark.asyncio
+async def test_weather_timer_controls_refresh_from_live_ble_settings(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    available = (Command(4460, 2), b"")
+    enabled = (Command(4460, 4), b"")
+    sensitivity = (Command(4460, 6), b"")
+    subscribe = (Command(4460, 0), b"")
+    client.values.update(
+        {available: b"\x01", enabled: b"\x00", sensitivity: b"\x02", subscribe: b""}
+    )
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await switch.async_setup_entry(hass, entry, entities.extend)
+        await select.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        timer = next(e for e in entities if e.key == "weather_timer")
+        cutting_time = next(e for e in entities if e.key == "weather_timer_sensitivity")
+        assert timer.is_on is False and cutting_time.current_option == "medium"
+        assert client.calls.count(subscribe) == 1
+
+        coordinator._async_on_event(Event(4460, 0, b"\x01\x05\x03"))
+        assert coordinator._event_refresh_task is None
+        client.values.update({enabled: b"\x01", sensitivity: b"\x03"})
+        coordinator._async_on_event(Event(4460, 0, b"\x01\x01\x01"))
+        await coordinator._event_refresh_task
+        assert timer.is_on and cutting_time.current_option == "high"
+
+        client.values[available] = b"\x00"
+        with pytest.raises(HomeAssistantError, match="available Weather Timer"):
+            await cutting_time.async_select_option("low")
+        assert (Command(4460, 7), b"\x01") not in client.calls
+        coordinator._async_on_event(Event(4460, 0, b"\x00\x00\x03"))
+        await coordinator._event_refresh_task
+        assert not timer.available and not cutting_time.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("events", [True, False])
 async def test_estimated_end_of_charge_tracks_live_remaining_time(
     tmp_path, monkeypatch, events

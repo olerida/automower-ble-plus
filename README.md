@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.84** · Keep Weather Timer settings current when the mower sends Bluetooth updates.
 - **v0.83** · See the estimated end of the current charge on the mower's device page.
 - **v0.82** · See when the mower still needs its first-time setup.
 - **v0.81** · Reset a compatible systematic work area's saved progress in **Automower Maps**.

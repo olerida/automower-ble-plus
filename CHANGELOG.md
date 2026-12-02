@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.84.0
+
+- The **Weather Timer** switch and cutting-time sensitivity refresh when a compatible mower reports a settings change over Bluetooth. Home Assistant checks that the timer is available before writing and verifies the stored setting.
+
 ## v0.83.0
 
 - **Estimated charging end** uses the time remaining reported by the mower. On supported firmware, Bluetooth charging notifications trigger a fresh reading.

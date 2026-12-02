@@ -372,6 +372,8 @@ _MOWER_STATUS_READINGS = {
 _BOOLEAN_MOWER_STATUS = {FIRMWARE_UPDATE_REQUIRED, STARTUP_SEQUENCE_REQUIRED}
 _MOWER_MODE_UPDATED = 0
 _INACTIVE_REASON_UPDATED = 5
+_WEATHER_TIMER_EVENTS = Command(4460, 0)
+_WEATHER_TIMER_KEYS = {"weather_timer", "weather_timer_sensitivity"}
 _MESSAGE_EVENTS = Command(4730, 4)
 _CALENDAR_EVENTS = Command(4690, 0)
 _CALENDAR_TIME_UPDATED = 0
@@ -433,6 +435,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._calendar_time: int | None = None
         self._planner_refresh_pending = False
         self._statistics_refresh_pending = False
+        self._weather_timer_refresh_pending = False
         self._work_area_refresh_pending = False
         self.wire_test: WireTest | None = None
         self._reference_scan: ReferenceScan | None = None
@@ -858,6 +861,17 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             and event.payload in (b"\x00", b"\x01")
         ):
             self._async_schedule_event_refresh()
+        elif (
+            event.family == _WEATHER_TIMER_EVENTS.family
+            and _WEATHER_TIMER_EVENTS in self._active_subscriptions
+            and event.event_id == 0
+            and len(event.payload) == 3
+            and event.payload[0] in (0, 1)
+            and event.payload[1] in (0, 1)
+            and event.payload[2] <= 4
+        ):
+            self._weather_timer_refresh_pending = True
+            self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -954,6 +968,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._clock_refresh_pending
             or self._planner_refresh_pending
             or self._statistics_refresh_pending
+            or self._weather_timer_refresh_pending
             or self._work_area_refresh_pending
             or self._map_refresh_pending
             or self._connect_refresh_pending
@@ -1004,6 +1019,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             self.data and {"restriction_reason", "next_start"} & self.data.keys()
         )
         self._statistics_refresh_pending = "total_running_time" in (self.data or {})
+        self._weather_timer_refresh_pending = bool(
+            _WEATHER_TIMER_KEYS & (self.data or {}).keys()
+        )
 
     async def _async_subscribe_events(
         self,
@@ -1026,6 +1044,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (_SYSTEM_EVENTS,)
         if charging_status:
             commands += (_BATTERY_CHARGING_EVENTS,)
+        if self.data and _WEATHER_TIMER_KEYS & self.data.keys():
+            commands += (_WEATHER_TIMER_EVENTS,)
         if (
             self._gps_tracking
             and self.data
@@ -1236,6 +1256,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     await self._async_refresh_clock(data)
                 if self._planner_refresh_pending and self.client.is_connected():
                     await self._async_refresh_planner(data)
+                if self._weather_timer_refresh_pending and self.client.is_connected():
+                    await self._async_refresh_weather_timer(data)
                 if self._statistics_refresh_pending and self.client.is_connected():
                     self._statistics_refresh_pending = False
                     try:
@@ -1439,6 +1461,19 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         if not has_implemented_variant:
             self._unsupported.add(setting.key)
         return None
+
+    async def _async_refresh_weather_timer(self, data: MowerData) -> None:
+        """Refresh both Weather Timer settings after a firmware notification."""
+        self._weather_timer_refresh_pending = False
+        for setting in self.settings:
+            if setting.key not in _WEATHER_TIMER_KEYS:
+                continue
+            data.pop(setting.key, None)
+            if setting.key in self._unsupported or not self.client.is_connected():
+                continue
+            with suppress(CommandRejected, MowerConnectionError, ValueError):
+                if (value := await self._probe_setting(setting)) is not None:
+                    data[setting.key] = value
 
     async def async_refresh_optional(self, _now=None) -> None:
         """Discover controls and refresh telemetry without holding up core polling."""
@@ -2232,6 +2267,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise HomeAssistantError(
                     "The mower did not confirm its automatic clock mode"
                 )
+            elif setting.key in _WEATHER_TIMER_KEYS and actual != value:
+                raise HomeAssistantError(
+                    "The mower did not confirm the Weather Timer setting"
+                )
             elif (
                 setting.translation_key
                 in (
@@ -2357,6 +2396,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise ValueError(
                     "The mower does not report this search setting as available"
                 )
+            if (
+                setting.key in _WEATHER_TIMER_KEYS
+                and (available := variant.availability_read) is not None
+                and await self._read(available) != 1
+            ):
+                raise ValueError("The mower does not report an available Weather Timer")
             if variant.write == SET_LEGACY_BOUNDARY_CORRIDOR:
                 minimum_corridor = await self._read(MINIMUM_LEGACY_BOUNDARY_CORRIDOR)
                 if value < minimum_corridor:
