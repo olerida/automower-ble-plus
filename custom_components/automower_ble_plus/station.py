@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 
 from .features import GET_ACTIVITY, U8, U32, Reading
 from .transport import AutomowerClient, CommandRejected
-from .wire import Command
+from .wire import Command, Event
 
 _INSTALLED_LOOPS = Command(4462, 29)
 _LOOP_SIGNALS = Command(4462, 13)
@@ -20,6 +20,11 @@ _LOOPS = ("A", "F", "N", "G1", "G2", "G3")
 _INSTALLED = Struct("<6B")
 _SIGNALS = Struct("<6h")
 _CHARGING_STATION = 4692
+STATION_SETTINGS_SUBSCRIPTIONS = (
+    Command(_CHARGING_STATION, 11),
+    Command(_CHARGING_STATION, 0),
+)
+STATION_SETTING_KEYS = frozenset({"eco_mode", "mower_house"})
 _IN_CHARGING_STATION = Command(_CHARGING_STATION, 27)
 _PAIR_CHARGING_STATION = Command(_CHARGING_STATION, 2)
 _PAIR_CHARGING_STATION_BY_SERIAL = Command(_CHARGING_STATION, 16)
@@ -39,6 +44,18 @@ _HUSQVARNA_MANUFACTURER = 0x0426
 _CHARGING_STATION_TYPE = b"\x0c"
 _SCAN_SECONDS = 10
 _MAX_ADVERTISEMENT_AGE = 15
+
+
+def is_station_settings_update(event: Event) -> bool:
+    """Recognize legacy and current settings notifications."""
+    return (
+        event.family == _CHARGING_STATION
+        and (
+            (event.event_id == 0 and len(event.payload) == 2)
+            or (event.event_id == 3 and len(event.payload) in (1, 2))
+        )
+        and all(value in (0, 1) for value in event.payload)
+    )
 
 
 @dataclass(frozen=True, slots=True)

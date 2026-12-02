@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+REA identified the charging station settings event with the mower house and ECO mode fields (`ev_56e5d22b696aaf26ee5614a9319da18988c5fcc2c2fc772ba63acd300abc566c`). The 420 G3 and eight other TIF profiles subscribe to charging station events with 4692:0. Another 157 use 4692:11. Settings notifications use event 0 or 3, with either field order and an ECO-only variant for event 3. Home Assistant validates the packet and reads the available settings from the mower, independently of pairing and docking status.
+
 The 420 G3 profile and 118 other TIF files declare `CuttingHeight.SubscribeAllEvents` (4422:0). Settings notifications (event 0) have five known layouts with 1, 2, 4, 7 or 12 bytes. TargetHeight notifications (event 1) report an ongoing flag, a start time and a duration in 9 bytes. Home Assistant validates the notification and reads back the supported settings and status. Scheduled reads continue on firmware that cannot subscribe.
 
 Automower Connect reads `fotaConnectionStatus` and `csFotaConnectionStatus` over BLE (`ev_398c7253a281e1e460bff41cad2edcba8c57986531e3bc3a2e54ade7e6262365`). The 149 mower FOTA profiles declare `GetConnectionStatus` (5296:7), and the 42 charging station profiles declare its equivalent (6244:5). An update entity shows the device's firmware download connectivity when a valid state is reported. The known Automower 420 G3 profile lacks these commands.

@@ -1927,6 +1927,62 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("firmware", "operation", "event_id", "payload"),
+    [
+        ("App-G3_devicetype-5.0", 0, 0, b"\x00\x01"),
+        ("40.14_Main-App-P22_102.14", 11, 3, b"\x00"),
+    ],
+)
+async def test_station_settings_refresh_from_legacy_and_current_ble_events(
+    tmp_path, monkeypatch, firmware, operation, event_id, payload
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    subscription = (Command(4692, operation), b"")
+    eco_mode = (Command(4692, 6), b"")
+    mower_house = (Command(4692, 4), b"")
+    client.values.update(
+        {
+            subscription: b"",
+            eco_mode: b"\x00",
+            mower_house: b"\x01",
+            (Command(4692, 12), b"\x02"): b"",
+        }
+    )
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    monkeypatch.setattr(client, "main_node_version", AsyncMock(return_value=firmware))
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        assert subscription not in client.calls
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        assert client.calls.count(subscription) == 1
+        if operation == 11:
+            assert (Command(4692, 0), b"") not in client.calls
+            assert (Command(4692, 12), b"\x02") in client.calls
+        assert coordinator.data["eco_mode"] == 0
+        assert coordinator.data["mower_house"] == 1
+
+        coordinator._async_on_event(Event(4692, event_id, b"\x02\x01"))
+        coordinator._async_on_event(Event(4692, 2, b""))
+        assert coordinator._event_refresh_task is None
+
+        client.values.update({eco_mode: b"\x01", mower_house: b"\x00"})
+        coordinator._async_on_event(Event(4692, event_id, payload))
+        await coordinator._event_refresh_task
+        assert coordinator.data["eco_mode"] == 1
+        assert coordinator.data["mower_house"] == 0
+        assert client.calls.count(subscription) == 1
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_cutting_height_and_target_height_refresh_from_420_notifications(
     tmp_path, monkeypatch
 ):

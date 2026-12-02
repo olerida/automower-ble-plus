@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.90.0
+
+- ECO mode and the mower house setting refresh over Bluetooth when supported firmware reports a change. The known Automower 420 G3 profile uses the legacy charging station subscription.
+
 ## v0.89.0
 
 - Cutting height and automatic height reduction settings and status refresh when a compatible mower sends a Bluetooth notification. This includes the known Automower 420 G3 profile.
