@@ -375,6 +375,12 @@ _MOWER_MODE_UPDATED = 0
 _INACTIVE_REASON_UPDATED = 5
 _WEATHER_TIMER_EVENTS = Command(4460, 0)
 _WEATHER_TIMER_KEYS = {"weather_timer", "weather_timer_sensitivity"}
+_FIRMWARE_AUTOMATION_SETTINGS = {
+    "mower_firmware_auto_check",
+    "mower_firmware_auto_install",
+    "station_firmware_auto_check",
+    "station_firmware_auto_install",
+}
 _MESSAGE_EVENTS = Command(4730, 4)
 _CALENDAR_EVENTS = Command(4690, 0)
 _CALENDAR_TIME_UPDATED = 0
@@ -2304,6 +2310,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise HomeAssistantError(
                     "The mower did not confirm the Weather Timer setting"
                 )
+            elif setting.key in _FIRMWARE_AUTOMATION_SETTINGS and actual != value:
+                raise HomeAssistantError(
+                    "The mower did not confirm the firmware update setting"
+                )
             elif (
                 setting.translation_key
                 in (
@@ -2435,6 +2445,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 and await self._read(available) != 1
             ):
                 raise ValueError("The mower does not report an available Weather Timer")
+            if (
+                setting.key in _FIRMWARE_AUTOMATION_SETTINGS
+                and (available := variant.availability_read) is not None
+                and await self._read(available) != 1
+            ):
+                raise ValueError(
+                    "The device does not report available firmware updates"
+                )
             if variant.write == SET_LEGACY_BOUNDARY_CORRIDOR:
                 minimum_corridor = await self._read(MINIMUM_LEGACY_BOUNDARY_CORRIDOR)
                 if value < minimum_corridor:
@@ -2455,6 +2473,13 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise ValueError("The end angle must be at or above the start angle")
             await self.client.command(variant.write, payload)
             actual = await self._read(variant.read)
+            if setting.key in _FIRMWARE_AUTOMATION_SETTINGS and actual not in (0, 1):
+                data = dict(self.data)
+                data.pop(setting.key, None)
+                self.async_set_updated_data(data)
+                raise ValueError(
+                    "The device returned an invalid firmware update setting"
+                )
         except (CommandRejected, MowerConnectionError, ValueError, StructError) as err:
             raise HomeAssistantError(f"Could not set {setting.key}: {err}") from err
         self.async_set_updated_data({**self.data, setting.key: actual})

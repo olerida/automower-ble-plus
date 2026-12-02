@@ -557,6 +557,12 @@
       }
     },
     "switch": {
+      "mower_firmware_auto_install": {
+        "name": "Automatically install mower firmware"
+      },
+      "station_firmware_auto_install": {
+        "name": "Automatically install charging station firmware"
+      },
       "wifi_enabled": {
         "name": "Wi-Fi"
       },

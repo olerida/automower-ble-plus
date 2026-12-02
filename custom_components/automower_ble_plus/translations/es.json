@@ -557,6 +557,12 @@
       }
     },
     "switch": {
+      "mower_firmware_auto_install": {
+        "name": "Instalar automáticamente el firmware del cortacésped"
+      },
+      "station_firmware_auto_install": {
+        "name": "Instalar automáticamente el firmware de la estación de carga"
+      },
       "wifi_enabled": {
         "name": "Wi-Fi"
       },

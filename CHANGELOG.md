@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.86.0
+
+- Compatible mowers and charging stations expose an automatic firmware installation switch. Installation and update checks are separate device settings.
+- Home Assistant checks firmware update availability before saving either setting and verifies the stored value over Bluetooth.
+
 ## v0.85.0
 
 - Mower and charging station firmware entities refresh when compatible devices send Bluetooth status notifications. The mower's transfer percentage updates where the firmware provides it.

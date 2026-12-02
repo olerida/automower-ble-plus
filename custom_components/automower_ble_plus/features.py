@@ -189,6 +189,8 @@ _SETTINGS = (
     Setting("vision_keep_running_reduced", (_variant(7338, 8, 7, available=2),)),
     Setting("mower_firmware_auto_check", (_variant(5296, 3, 2, available=1),)),
     Setting("station_firmware_auto_check", (_variant(6244, 3, 2, available=1),)),
+    Setting("mower_firmware_auto_install", (_variant(5296, 31, 30, available=1),)),
+    Setting("station_firmware_auto_install", (_variant(6244, 29, 28, available=1),)),
     Setting(
         "headlight_schedule",
         (_variant(4722, 2, 1, available=0),),

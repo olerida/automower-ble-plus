@@ -4426,6 +4426,76 @@ async def test_connect_module_controls_follow_module_and_pin_capabilities(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("device", "family", "get_id", "set_id"),
+    [
+        ("mower", 5296, 31, 30),
+        ("station", 6244, 29, 28),
+    ],
+)
+async def test_firmware_auto_install_is_a_separate_live_setting(
+    tmp_path, monkeypatch, device, family, get_id, set_id
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    supported = (Command(family, 1), b"")
+    check = (Command(family, 3), b"")
+    read = (Command(family, get_id), b"")
+    write = Command(family, set_id)
+    other_family = 6244 if family == 5296 else 5296
+    client.values.update(
+        {
+            supported: b"\x01",
+            check: b"\x00",
+            read: b"\x00",
+            (Command(other_family, 1), b""): b"\x01",
+            (Command(other_family, 3), b""): b"\x01",
+        }
+    )
+    send = client.command
+    acknowledge = False
+
+    async def command(operation, payload=b""):
+        if operation != write:
+            return await send(operation, payload)
+        client.calls.append((operation, payload))
+        if acknowledge:
+            client.values[read] = payload
+        return b""
+
+    monkeypatch.setattr(client, "command", command)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await switch.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        controls = {entity.key: entity for entity in entities}
+        assert sum(key.endswith("_auto_install") for key in controls) == 1
+        auto_install = controls[f"{device}_firmware_auto_install"]
+        auto_check = controls[f"{device}_firmware_auto_check"]
+        assert auto_install.is_on is False and auto_check.is_on is False
+        client.values[supported] = b"\x00"
+        with pytest.raises(HomeAssistantError, match="available firmware updates"):
+            await auto_install.async_turn_on()
+        assert (write, b"\x01") not in client.calls
+        client.values[supported] = b"\x01"
+        with pytest.raises(HomeAssistantError, match="did not confirm"):
+            await auto_install.async_turn_on()
+        acknowledge = True
+        await auto_install.async_turn_on()
+        assert auto_install.is_on and auto_check.is_on is False
+        await auto_install.async_turn_off()
+        assert (write, b"\x00") in client.calls
+        assert auto_install.is_on is False
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_cellular_modem_activation_requires_live_availability(
     tmp_path, monkeypatch
 ):
