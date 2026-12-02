@@ -1313,6 +1313,14 @@
               "scheduled": "Programada"
             }
           },
+          "update_connection": {
+            "name": "Conexión de actualización",
+            "state": {
+              "not_connected": "Sin conexión",
+              "connecting": "Conectando",
+              "connected": "Conectada"
+            }
+          },
           "last_check_epoch_seconds": {
             "name": "Última búsqueda (marca de tiempo del equipo)"
           }
@@ -1331,6 +1339,14 @@
               "ready": "Lista para instalar",
               "installing": "Instalando",
               "scheduled": "Programada"
+            }
+          },
+          "update_connection": {
+            "name": "Conexión de actualización",
+            "state": {
+              "not_connected": "Sin conexión",
+              "connecting": "Conectando",
+              "connected": "Conectada"
             }
           },
           "last_check_epoch_seconds": {

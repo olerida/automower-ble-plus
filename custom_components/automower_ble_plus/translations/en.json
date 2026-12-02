@@ -1313,6 +1313,14 @@
               "scheduled": "Scheduled"
             }
           },
+          "update_connection": {
+            "name": "Update connection",
+            "state": {
+              "not_connected": "Disconnected",
+              "connecting": "Connecting",
+              "connected": "Connected"
+            }
+          },
           "last_check_epoch_seconds": {
             "name": "Last check (device timestamp)"
           }
@@ -1331,6 +1339,14 @@
               "ready": "Ready to install",
               "installing": "Installing",
               "scheduled": "Scheduled"
+            }
+          },
+          "update_connection": {
+            "name": "Update connection",
+            "state": {
+              "not_connected": "Disconnected",
+              "connecting": "Connecting",
+              "connected": "Connected"
             }
           },
           "last_check_epoch_seconds": {

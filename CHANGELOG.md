@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.88.0
+
+- Compatible mower and charging station firmware entities show whether their update connection is disconnected, connecting, or connected.
+
 ## v0.87.0
 
 - Firmware update entities expose the device's update phase and last-check timestamp when reported. Requesting a check triggers a fresh Bluetooth read.

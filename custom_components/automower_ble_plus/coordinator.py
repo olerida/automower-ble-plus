@@ -2148,7 +2148,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         data.pop(key, None)
         if (
             status := await async_read_firmware_status(
-                self.client, FIRMWARE_TARGETS[key], include_last_check=True
+                self.client, FIRMWARE_TARGETS[key], include_diagnostics=True
             )
         ) is not None:
             data[key] = status
@@ -2203,6 +2203,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         last_check_seconds=previous.last_check_seconds
                         if previous
                         else None,
+                        connection=previous.connection if previous else None,
                     ),
                 }
             )

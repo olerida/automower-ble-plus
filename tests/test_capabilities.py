@@ -4669,6 +4669,7 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     install = Command(family, install_id)
     subscribe = (Command(family, 16 if family == 5296 else 14), b"")
     last_check = (Command(family, 12 if family == 5296 else 10), b"")
+    connection = (Command(family, 7 if family == 5296 else 5), b"")
     activity = Command(4586, 3)
     client.values.update(
         {
@@ -4699,17 +4700,20 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     probe = next(entity for entity in buttons if entity.key == f"{key}_check")
     assert probe.available
     client.values[last_check] = U32.pack(1800000000)
+    client.values[connection] = b"\x00"
     await probe.async_press()
     await coordinator._event_refresh_task
     assert updater.extra_state_attributes == {
         "update_phase": "idle",
         "last_check_epoch_seconds": 1800000000,
+        "update_connection": "not_connected",
     }
     assert (check, b"") in client.calls
     assert client.calls.count(subscribe) == 1
 
     client.values[state, b""] = b"\x02"
     client.values[version, b""] = b"2.0\0"
+    client.values[connection] = b"\x01"
     if family == 5296:
         client.values[Command(family, 36), b""] = b"\x2a"
     previous_refresh = coordinator._event_refresh_task
@@ -4722,9 +4726,11 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     await coordinator._event_refresh_task
     assert updater.in_progress
     assert updater.extra_state_attributes["update_phase"] == "downloading"
+    assert updater.extra_state_attributes["update_connection"] == "connecting"
     assert updater.update_percentage == (42 if family == 5296 else None)
 
     client.values[state, b""] = b"\x04"
+    client.values[connection] = b"\x02"
     coordinator._async_on_event(Event(family, 0, pack("<BI64s", 4, 0, b"2.0")))
     await coordinator._event_refresh_task
     assert updater.has_update
@@ -4743,12 +4749,15 @@ async def test_firmware_controls_require_model_support_and_a_ready_vendor_update
     assert updater.extra_state_attributes == {
         "update_phase": "installing",
         "last_check_epoch_seconds": 1800000000,
+        "update_connection": "connected",
     }
     client.values[state, b""] = b"\x01"
     client.values[installed, b""] = b"2.0\0"
+    client.values[connection] = b"\xff"
     coordinator._async_on_event(Event(family, 0, pack("<BI64s", 1, 0, b"")))
     await coordinator._event_refresh_task
     assert updater.installed_version == updater.latest_version == "2.0"
+    assert "update_connection" not in updater.extra_state_attributes
     assert not updater.in_progress
     await coordinator.async_shutdown()
 

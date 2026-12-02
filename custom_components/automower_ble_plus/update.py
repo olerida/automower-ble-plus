@@ -68,6 +68,8 @@ class AutomowerFirmwareUpdate(MowerEntity, UpdateEntity):
         attributes: dict[str, int | str] = {"update_phase": status.phase.name.lower()}
         if status.last_check_seconds is not None:
             attributes["last_check_epoch_seconds"] = status.last_check_seconds
+        if status.connection is not None:
+            attributes["update_connection"] = status.connection.name.lower()
         return attributes
 
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
