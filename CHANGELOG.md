@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.83.0
+
+- **Estimated charging end** uses the time remaining reported by the mower. On supported firmware, Bluetooth charging notifications trigger a fresh reading.
+
 ## v0.82.0
 
 - **Initial mower setup required** reports when the mower's first-time installation wizard is still pending.

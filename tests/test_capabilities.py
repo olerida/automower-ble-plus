@@ -1177,6 +1177,59 @@ async def test_native_route_controls_follow_the_passage_mowing_rule(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("events", [True, False])
+async def test_estimated_end_of_charge_tracks_live_remaining_time(
+    tmp_path, monkeypatch, events
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    read_duration = (Command(4106, 22), b"")
+    activity = (Command(4586, 3), b"")
+    subscribe = (Command(4106, 23), b"")
+    client.values[read_duration] = U32.pack(0xFFFFFFFF)
+    if events:
+        client.values[subscribe] = b""
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        assert not any(e.key == "estimated_charging_end" for e in entities)
+        assert client.calls.count(subscribe) == 1
+
+        client.values[activity] = U8.pack(MowerActivity.CHARGING)
+        client.values[read_duration] = U32.pack(1800)
+        coordinator._async_on_event(Event(4106, 12, pack("<BBI", 80, 2, 60)))
+        assert coordinator._event_refresh_task is None
+        before = int(datetime.now(UTC).timestamp())
+        coordinator._async_on_event(Event(4106, 12, pack("<BBI", 80, 1, 60)))
+        if events:
+            await coordinator._event_refresh_task
+        else:
+            assert coordinator._event_refresh_task is None
+            await coordinator.async_refresh()
+        after = int(datetime.now(UTC).timestamp())
+        estimate = next(e for e in entities if e.key == "estimated_charging_end")
+        assert before + 1800 <= estimate.native_value.timestamp() <= after + 1800
+        remaining = next(e for e in entities if e.key == "remaining_charging_time")
+        assert remaining.native_value == 1800
+
+        client.values[read_duration] = U32.pack(0)
+        await coordinator.async_refresh()
+        assert not estimate.available and remaining.native_value == 0
+        client.values[read_duration] = U32.pack(1800)
+        client.values[activity] = U8.pack(MowerActivity.PARKED)
+        await coordinator.async_refresh()
+        assert not estimate.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_mower_activity_sensor_distinguishes_420_states(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

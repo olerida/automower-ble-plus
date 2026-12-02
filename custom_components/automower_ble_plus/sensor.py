@@ -124,6 +124,7 @@ _DESCRIPTIONS = (
         _MEASUREMENT,
     ),
     _description("next_start", SensorDeviceClass.TIMESTAMP),
+    _description("estimated_charging_end", SensorDeviceClass.TIMESTAMP),
     _description("aim_map_state", SensorDeviceClass.ENUM, options=AIM_STATES),
     _description("aim_map_progress", unit=PERCENTAGE, state_class=_MEASUREMENT),
     _description("aim_map_updated", SensorDeviceClass.TIMESTAMP),
@@ -302,7 +303,10 @@ class AutomowerSensor(MowerValueEntity, SensorEntity):
             return (
                 datetime.fromtimestamp(value, UTC).replace(tzinfo=None).isoformat(" ")
             )
-        if self.key == "aim_map_updated" and value is not None:
+        if (
+            self.key in ("aim_map_updated", "estimated_charging_end")
+            and value is not None
+        ):
             return datetime.fromtimestamp(value, UTC)
         if self.key != "next_start" or value is None:
             return value

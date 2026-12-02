@@ -358,10 +358,13 @@ _SET_OPERATOR_PIN = Command(4664, 5)
 _START_SPOT_CUTTING = Command(4710, 7)
 _MOWER_EVENTS = Command(4586, 7)
 _SYSTEM_EVENTS = Command(4698, 32)
+_BATTERY_CHARGING_EVENTS = Command(4106, 23)
+_CHARGING_STATUS_UPDATED = 12
 _STARTUP_REQUIRED_UPDATED = 1
 _MOWER_STATUS_READINGS = {
     **FAULT_READINGS,
     "operation_mode": READINGS["operation_mode"],
+    "remaining_charging_time": READINGS["remaining_charging_time"],
     "mower_inactive_reason": Reading(Command(4586, 19), U8),
     FIRMWARE_UPDATE_REQUIRED: Reading(Command(4698, 20), U8),
     STARTUP_SEQUENCE_REQUIRED: Reading(Command(4698, 2), U8),
@@ -840,6 +843,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 self._calendar_update_pending = True
             self._async_schedule_event_refresh()
         elif (
+            event.family == _BATTERY_CHARGING_EVENTS.family
+            and _BATTERY_CHARGING_EVENTS in self._active_subscriptions
+            and event.event_id == _CHARGING_STATUS_UPDATED
+            and len(event.payload) == U8.size * 2 + U32.size
+            and event.payload[0] <= 100
+            and event.payload[1] in (0, 1)
+        ):
+            self._async_schedule_event_refresh()
+        elif (
             event.family == _SYSTEM_EVENTS.family
             and _SYSTEM_EVENTS in self._active_subscriptions
             and event.event_id == _STARTUP_REQUIRED_UPDATED
@@ -994,7 +1006,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._statistics_refresh_pending = "total_running_time" in (self.data or {})
 
     async def _async_subscribe_events(
-        self, *, active_work_area: bool = False, startup_status: bool = False
+        self,
+        *,
+        active_work_area: bool = False,
+        startup_status: bool = False,
+        charging_status: bool = False,
     ) -> None:
         profile = self.firmware_profile
         commands = (
@@ -1008,6 +1024,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (WORK_AREA_EVENTS,)
         if startup_status:
             commands += (_SYSTEM_EVENTS,)
+        if charging_status:
+            commands += (_BATTERY_CHARGING_EVENTS,)
         if (
             self._gps_tracking
             and self.data
@@ -1178,6 +1196,16 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         for status_key in _MOWER_STATUS_READINGS:
                             data.pop(status_key, None)
                         break
+                data.pop("estimated_charging_end", None)
+                remaining = data.get("remaining_charging_time")
+                if (
+                    activity == MowerActivity.CHARGING
+                    and isinstance(remaining, int)
+                    and 0 < remaining < 0xFFFFFFFF
+                ):
+                    data["estimated_charging_end"] = (
+                        int(dt_util.utcnow().timestamp()) + remaining
+                    )
                 if (
                     self.client.is_connected()
                     and "planner_override" not in self._unsupported
@@ -1197,6 +1225,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     await self._async_subscribe_events(
                         active_work_area=ACTIVE_WORK_AREA_ID in data,
                         startup_status=STARTUP_SEQUENCE_REQUIRED in data,
+                        charging_status="remaining_charging_time" in data,
                     )
                 data["message_events"] = int(
                     _MESSAGE_EVENTS in self._active_subscriptions

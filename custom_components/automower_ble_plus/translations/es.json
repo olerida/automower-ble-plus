@@ -888,6 +888,9 @@
       "mower_clock": {
         "name": "Hora local del cortacésped"
       },
+      "estimated_charging_end": {
+        "name": "Fin de carga estimado"
+      },
       "remaining_charging_time": {
         "name": "Tiempo de carga restante"
       },

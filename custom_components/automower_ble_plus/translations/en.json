@@ -888,6 +888,9 @@
       "mower_clock": {
         "name": "Mower local time"
       },
+      "estimated_charging_end": {
+        "name": "Estimated charging end"
+      },
       "remaining_charging_time": {
         "name": "Remaining charging time"
       },
