@@ -152,6 +152,7 @@ from .fota import (
     FirmwareStatus,
     UpdatePhase,
     async_read_firmware_status,
+    is_firmware_status_update,
 )
 from .geofence import (
     GEOFENCE_AVAILABLE,
@@ -436,6 +437,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._planner_refresh_pending = False
         self._statistics_refresh_pending = False
         self._weather_timer_refresh_pending = False
+        self._firmware_status_pending: set[str] = set()
         self._work_area_refresh_pending = False
         self.wire_test: WireTest | None = None
         self._reference_scan: ReferenceScan | None = None
@@ -862,6 +864,19 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         ):
             self._async_schedule_event_refresh()
         elif (
+            firmware_key := next(
+                (
+                    key
+                    for key, target in FIRMWARE_TARGETS.items()
+                    if target.status_subscription in self._active_subscriptions
+                    and is_firmware_status_update(event, target)
+                ),
+                None,
+            )
+        ) is not None:
+            self._firmware_status_pending.add(firmware_key)
+            self._async_schedule_event_refresh()
+        elif (
             event.family == _WEATHER_TIMER_EVENTS.family
             and _WEATHER_TIMER_EVENTS in self._active_subscriptions
             and event.event_id == 0
@@ -969,6 +984,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._planner_refresh_pending
             or self._statistics_refresh_pending
             or self._weather_timer_refresh_pending
+            or self._firmware_status_pending
             or self._work_area_refresh_pending
             or self._map_refresh_pending
             or self._connect_refresh_pending
@@ -1022,6 +1038,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._weather_timer_refresh_pending = bool(
             _WEATHER_TIMER_KEYS & (self.data or {}).keys()
         )
+        self._firmware_status_pending.update(
+            FIRMWARE_TARGETS.keys() & (self.data or {})
+        )
 
     async def _async_subscribe_events(
         self,
@@ -1046,6 +1065,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (_BATTERY_CHARGING_EVENTS,)
         if self.data and _WEATHER_TIMER_KEYS & self.data.keys():
             commands += (_WEATHER_TIMER_EVENTS,)
+        commands += tuple(
+            target.status_subscription
+            for key, target in FIRMWARE_TARGETS.items()
+            if key in (self.data or {})
+        )
         if (
             self._gps_tracking
             and self.data
@@ -1258,6 +1282,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                     await self._async_refresh_planner(data)
                 if self._weather_timer_refresh_pending and self.client.is_connected():
                     await self._async_refresh_weather_timer(data)
+                for key in tuple(self._firmware_status_pending):
+                    if not self.client.is_connected():
+                        break
+                    self._firmware_status_pending.discard(key)
+                    with suppress(CommandRejected, MowerConnectionError, ValueError):
+                        await self._async_refresh_firmware_status(data, key)
                 if self._statistics_refresh_pending and self.client.is_connected():
                     self._statistics_refresh_pending = False
                     try:
@@ -1589,13 +1619,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             else 0
                         )
                     elif key in FIRMWARE_TARGETS:
-                        status = await async_read_firmware_status(
-                            self.client, FIRMWARE_TARGETS[key]
-                        )
-                        if status is None:
-                            values.pop(key, None)
-                        else:
-                            values[key] = status
+                        await self._async_refresh_firmware_status(values, key)
                     elif key == "installation_selection":
                         selection = await async_get_installation_selection(self.client)
                         if selection is None:
@@ -2113,6 +2137,15 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         """Return the latest firmware update information for this recipient."""
         status = self.data.get(key)
         return status if isinstance(status, FirmwareStatus) else None
+
+    async def _async_refresh_firmware_status(self, data: MowerData, key: str) -> None:
+        data.pop(key, None)
+        if (
+            status := await async_read_firmware_status(
+                self.client, FIRMWARE_TARGETS[key]
+            )
+        ) is not None:
+            data[key] = status
 
     async def async_firmware_action(
         self, key: str, *, check: bool = False, expected_version: str | None = None

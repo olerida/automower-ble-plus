@@ -5,7 +5,7 @@ from enum import IntEnum
 
 from .features import GET_FIRMWARE, U8, Reading
 from .transport import AutomowerClient, CommandRejected
-from .wire import Command
+from .wire import Command, Event
 
 FIRMWARE_UPDATE_REQUIRED = "firmware_update_required"
 
@@ -32,13 +32,29 @@ class FirmwareTarget:
     check_operation: int
     install_operation: int
     installed: Command
+    status_subscription: Command
     progress_operation: int | None = None
 
 
 FIRMWARE_TARGETS = {
-    "mower_firmware_update": FirmwareTarget(5296, 6, 9, 8, 10, GET_FIRMWARE, 36),
-    "station_firmware_update": FirmwareTarget(6244, 4, 7, 6, 8, Command(6552, 13)),
+    "mower_firmware_update": FirmwareTarget(
+        5296, 6, 9, 8, 10, GET_FIRMWARE, Command(5296, 16), 36
+    ),
+    "station_firmware_update": FirmwareTarget(
+        6244, 4, 7, 6, 8, Command(6552, 13), Command(6244, 14)
+    ),
 }
+
+
+def is_firmware_status_update(event: Event, target: FirmwareTarget) -> bool:
+    """Recognize the status event with or without a transfer progress byte."""
+    sizes = (69, 70) if target.progress_operation is not None else (69,)
+    return (
+        event.family == target.family
+        and event.event_id == 0
+        and len(event.payload) in sizes
+        and event.payload[0] in UpdatePhase
+    )
 
 
 @dataclass(frozen=True, slots=True)
