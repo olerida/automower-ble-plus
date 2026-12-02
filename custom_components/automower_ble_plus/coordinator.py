@@ -72,6 +72,8 @@ from .connect_module import (
 )
 from .const import DOMAIN, LOGGER
 from .cutting_status import (
+    CUTTING_EVENTS,
+    CUTTING_SETTING_KEYS,
     CUTTING_STATUS_KEYS,
     GLOBAL_HEIGHT_MM,
     GLOBAL_HEIGHT_MM_WRITABLE,
@@ -79,6 +81,7 @@ from .cutting_status import (
     async_read_cutting_status,
     async_read_global_height,
     async_write_global_height,
+    is_cutting_update,
 )
 from .epos import (
     DOCKING_OCCUPANCY_EVENT,
@@ -443,6 +446,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._planner_refresh_pending = False
         self._statistics_refresh_pending = False
         self._weather_timer_refresh_pending = False
+        self._cutting_refresh_pending = False
         self._firmware_status_pending: set[str] = set()
         self._work_area_refresh_pending = False
         self.wire_test: WireTest | None = None
@@ -893,6 +897,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         ):
             self._weather_timer_refresh_pending = True
             self._async_schedule_event_refresh()
+        elif CUTTING_EVENTS in self._active_subscriptions and is_cutting_update(event):
+            self._cutting_refresh_pending = True
+            self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -990,6 +997,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._planner_refresh_pending
             or self._statistics_refresh_pending
             or self._weather_timer_refresh_pending
+            or self._cutting_refresh_pending
             or self._firmware_status_pending
             or self._work_area_refresh_pending
             or self._map_refresh_pending
@@ -1044,6 +1052,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._weather_timer_refresh_pending = bool(
             _WEATHER_TIMER_KEYS & (self.data or {}).keys()
         )
+        self._cutting_refresh_pending = bool(
+            (CUTTING_SETTING_KEYS | {GLOBAL_HEIGHT_MM}) & (self.data or {}).keys()
+        )
         self._firmware_status_pending.update(
             FIRMWARE_TARGETS.keys() & (self.data or {})
         )
@@ -1071,6 +1082,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (_BATTERY_CHARGING_EVENTS,)
         if self.data and _WEATHER_TIMER_KEYS & self.data.keys():
             commands += (_WEATHER_TIMER_EVENTS,)
+        if self.data and (CUTTING_SETTING_KEYS | {GLOBAL_HEIGHT_MM}) & self.data.keys():
+            commands += (CUTTING_EVENTS,)
         commands += tuple(
             target.status_subscription
             for key, target in FIRMWARE_TARGETS.items()
@@ -1287,7 +1300,22 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 if self._planner_refresh_pending and self.client.is_connected():
                     await self._async_refresh_planner(data)
                 if self._weather_timer_refresh_pending and self.client.is_connected():
-                    await self._async_refresh_weather_timer(data)
+                    self._weather_timer_refresh_pending = False
+                    await self._async_refresh_settings(data, _WEATHER_TIMER_KEYS)
+                if self._cutting_refresh_pending and self.client.is_connected():
+                    self._cutting_refresh_pending = False
+                    await self._async_refresh_settings(data, CUTTING_SETTING_KEYS)
+                    with suppress(CommandRejected, MowerConnectionError, ValueError):
+                        await self._async_refresh_cutting_status(data)
+                    if (
+                        self.client.is_connected()
+                        and self.firmware_profile
+                        and self.firmware_profile.global_height_mm
+                    ):
+                        with suppress(
+                            CommandRejected, MowerConnectionError, ValueError
+                        ):
+                            await self._async_refresh_global_height(data)
                 for key in tuple(self._firmware_status_pending):
                     if not self.client.is_connected():
                         break
@@ -1498,11 +1526,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             self._unsupported.add(setting.key)
         return None
 
-    async def _async_refresh_weather_timer(self, data: MowerData) -> None:
-        """Refresh both Weather Timer settings after a firmware notification."""
-        self._weather_timer_refresh_pending = False
+    async def _async_refresh_settings(
+        self, data: MowerData, keys: set[str] | frozenset[str]
+    ) -> None:
+        """Refresh settings backed by a firmware notification."""
         for setting in self.settings:
-            if setting.key not in _WEATHER_TIMER_KEYS:
+            if setting.key not in keys:
                 continue
             data.pop(setting.key, None)
             if setting.key in self._unsupported or not self.client.is_connected():

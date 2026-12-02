@@ -1927,6 +1927,58 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+async def test_cutting_height_and_target_height_refresh_from_420_notifications(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    subscription = (Command(4422, 0), b"")
+    height = (Command(4422, 2), b"")
+    target_enabled = (Command(4422, 8), b"")
+    target_status = (Command(4422, 12), b"")
+    client.values.update(
+        {
+            subscription: b"",
+            (Command(4422, 5), b""): b"\x01",
+            (Command(4422, 10), b""): b"\x01",
+            target_enabled: b"\x00",
+            target_status: pack("<BII", 0, 0, 0),
+        }
+    )
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        assert subscription not in client.calls
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        assert client.calls.count(subscription) == 1
+        assert coordinator.data["cutting_height"] == 4
+        assert coordinator.data["target_height_active"] == 0
+
+        coordinator._async_on_event(Event(4422, 0, b"\x04\x00\x01"))
+        coordinator._async_on_event(Event(4422, 1, pack("<BII", 2, 0, 0)))
+        assert coordinator._event_refresh_task is None
+
+        client.values.update({height: b"\x06", target_enabled: b"\x01"})
+        coordinator._async_on_event(Event(4422, 0, b"\x05\x01\x01\x32"))
+        await coordinator._event_refresh_task
+        assert coordinator.data["cutting_height"] == 6
+        assert coordinator.data["automatic_height_reduction"] == 1
+
+        client.values[target_status] = pack("<BII", 1, 1800000000, 864000)
+        coordinator._async_on_event(Event(4422, 1, pack("<BII", 1, 0, 0)))
+        await coordinator._event_refresh_task
+        assert coordinator.data["target_height_active"] == 1
+        assert coordinator.data["target_height_duration_seconds"] == 864000
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_hidden_controls_and_model_specific_write(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

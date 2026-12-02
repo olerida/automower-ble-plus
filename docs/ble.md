@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+The 420 G3 profile and 118 other TIF files declare `CuttingHeight.SubscribeAllEvents` (4422:0). Settings notifications (event 0) have five known layouts with 1, 2, 4, 7 or 12 bytes. TargetHeight notifications (event 1) report an ongoing flag, a start time and a duration in 9 bytes. Home Assistant validates the notification and reads back the supported settings and status. Scheduled reads continue on firmware that cannot subscribe.
+
 Automower Connect reads `fotaConnectionStatus` and `csFotaConnectionStatus` over BLE (`ev_398c7253a281e1e460bff41cad2edcba8c57986531e3bc3a2e54ade7e6262365`). The 149 mower FOTA profiles declare `GetConnectionStatus` (5296:7), and the 42 charging station profiles declare its equivalent (6244:5). An update entity shows the device's firmware download connectivity when a valid state is reported. The known Automower 420 G3 profile lacks these commands.
 
 REA identified the mower's `lastCheckTimestamp` status field (`ev_fae65e20adef51534ec5200b573ccf356b42528014ce8a81b3c9fc78d3d6dec9`). The 149 mower FOTA profiles declare `GetLastCheckTimestamp` (5296:12), and the 42 charging station profiles declare its equivalent (6244:10). Update entities show the phase and the raw reported epoch seconds. A missing or invalid last-check read leaves the phase and version available. Home Assistant refreshes after a check request and when it receives a status event.

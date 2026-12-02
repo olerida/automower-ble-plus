@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.89** · Cutting height and TargetHeight refresh from Bluetooth notifications on compatible mowers, including the Automower 420 G3.
 - **v0.88** · See whether the mower or charging station is connected for firmware updates.
 - **v0.87** · See the reported update phase and last-check timestamp on compatible firmware entities.
 - **v0.86** · Control automatic firmware installation separately from update checks on compatible devices.

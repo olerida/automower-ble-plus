@@ -7,7 +7,7 @@ from automower_ble.protocol import ResponseResult
 
 from .features import U8
 from .transport import AutomowerClient, CommandRejected
-from .wire import Command
+from .wire import Command, Event
 
 _ACTIVE = Command(4422, 12)
 _CURRENT_PERCENTAGE = Command(4422, 19)
@@ -21,6 +21,8 @@ GLOBAL_HEIGHT_MM = "global_cutting_height_mm"
 GLOBAL_HEIGHT_MM_WRITABLE = 2
 _TARGET_STATUS = Struct("<BII")
 _UNSET = (0, 0xFFFFFFFF)
+CUTTING_EVENTS = Command(4422, 0)
+CUTTING_SETTING_KEYS = frozenset({"cutting_height", "automatic_height_reduction"})
 CUTTING_STATUS_KEYS = frozenset(
     {
         "target_height_active",
@@ -30,6 +32,22 @@ CUTTING_STATUS_KEYS = frozenset(
         "current_cutting_height_level",
     }
 )
+
+
+def is_cutting_update(event: Event) -> bool:
+    """Recognize the cutting settings and TargetHeight notification layouts."""
+    if event.family != CUTTING_EVENTS.family:
+        return False
+    if event.event_id == 0:
+        payload = event.payload
+        return len(payload) in (1, 2, 4, 7, 12) and all(
+            value in (0, 1) for value in payload[1:3]
+        )
+    return (
+        event.event_id == 1
+        and len(event.payload) == _TARGET_STATUS.size
+        and event.payload[0] in (0, 1)
+    )
 
 
 @dataclass(frozen=True, slots=True)

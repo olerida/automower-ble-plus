@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.89.0
+
+- Cutting height and automatic height reduction settings and status refresh when a compatible mower sends a Bluetooth notification. This includes the known Automower 420 G3 profile.
+
 ## v0.88.0
 
 - Compatible mower and charging station firmware entities show whether their update connection is disconnected, connecting, or connected.
