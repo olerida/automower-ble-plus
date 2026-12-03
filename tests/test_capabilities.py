@@ -1927,6 +1927,65 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("supports_status", [False, True])
+async def test_geofence_status_is_live_only_while_enabled(
+    tmp_path, monkeypatch, supports_status
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    available = (Command(4734, 0), b"")
+    enabled = (Command(4734, 2), b"")
+    status = (Command(4734, 9), b"")
+    subscription = (Command(4734, 12), b"")
+    client.values.update({available: b"\x01", enabled: b"\x01"})
+    if supports_status:
+        client.values.update({status: b"\x01", subscription: b""})
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        detected = [entity for entity in entities if entity.key == "geofence_status"]
+        if not supports_status:
+            assert not detected
+            assert client.calls.count(status) == 1
+            await coordinator.async_refresh_optional()
+            assert client.calls.count(status) == 1
+            return
+
+        (geofence,) = detected
+        assert geofence.native_value == "inside"
+        assert client.calls.count(subscription) == 1
+        coordinator._async_on_event(Event(4734, 3, b"\xff"))
+        assert coordinator._event_refresh_task is None
+
+        client.values[status] = b"\x00"
+        coordinator._async_on_event(Event(4734, 3, b"\x01"))
+        await coordinator._event_refresh_task
+        assert geofence.native_value == "outside"
+
+        client.values[status] = b"\xff"
+        coordinator._async_on_event(Event(4734, 2, U16.pack(90)))
+        await coordinator._event_refresh_task
+        assert not geofence.available
+
+        client.values[enabled] = b"\x00"
+        status_reads = client.calls.count(status)
+        coordinator._async_on_event(Event(4734, 0, b"\x00"))
+        await coordinator._event_refresh_task
+        assert client.calls.count(status) == status_reads
+        assert not geofence.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("supports_events", [False, True])
 async def test_wired_settings_reread_the_affected_settings(
     tmp_path, monkeypatch, supports_events

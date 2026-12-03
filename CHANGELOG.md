@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.93.0
+
+- Compatible mowers expose an inside or outside GeoFence sensor while GeoFence is enabled. Bluetooth notifications refresh the sensor and supported fence settings.
+
 ## v0.92.0
 
 - Compatible mowers refresh wired installation settings after Bluetooth notifications. This includes starting points, corridors, charging station search, drive-past-wire distance and departure settings. Firmware without the subscriptions keeps its scheduled refreshes.

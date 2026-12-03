@@ -37,6 +37,7 @@ from .entity import (
 from .epos import EPOS_ENUM_OPTIONS
 from .faults import FAULT_STATES, message_description
 from .firmware import get_message_key
+from .geofence import GEOFENCE_STATES, GEOFENCE_STATUS
 from .planner import (
     OVERRIDE_OPTIONS,
     RESTRICTION_OPTIONS,
@@ -131,6 +132,7 @@ _DESCRIPTIONS = (
     _description(
         "gps_navigation_status", SensorDeviceClass.ENUM, options=GPS_NAVIGATION_STATES
     ),
+    _description(GEOFENCE_STATUS, SensorDeviceClass.ENUM, options=GEOFENCE_STATES),
     _description("current_cutting_height_percentage", unit=PERCENTAGE),
     _description("current_cutting_height_level"),
     _description("mower_clock"),

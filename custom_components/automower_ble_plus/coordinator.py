@@ -164,8 +164,13 @@ from .fota import (
 from .geofence import (
     GEOFENCE_AVAILABLE,
     GEOFENCE_CENTER_SETTABLE,
+    GEOFENCE_EVENTS,
+    GEOFENCE_SETTING_KEYS,
+    GEOFENCE_STATUS,
     async_get_geofence,
+    async_read_geofence_status,
     async_recenter_geofence,
+    is_geofence_update,
 )
 from .history import MESSAGE_COUNT, async_get_message_history, decode_message_event
 from .identity import (
@@ -914,6 +919,13 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         elif CUTTING_EVENTS in self._active_subscriptions and is_cutting_update(event):
             self._cutting_refresh_pending = True
             self._async_schedule_event_refresh()
+        elif GEOFENCE_EVENTS in self._active_subscriptions and is_geofence_update(
+            event
+        ):
+            self._settings_refresh_pending.add(GEOFENCE_STATUS)
+            if event.event_id in (0, 2):
+                self._settings_refresh_pending.update(GEOFENCE_SETTING_KEYS)
+            self._async_schedule_event_refresh()
         elif settings_keys := (
             accessory_settings_update(event, self._active_subscriptions)
             or wired_settings_update(event, self._active_subscriptions, self.settings)
@@ -1082,6 +1094,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         )
         for _, keys, _ in ACCESSORY_SETTINGS_EVENTS.values():
             self._settings_refresh_pending.update(keys & (self.data or {}).keys())
+        if GEOFENCE_STATUS in (self.data or {}):
+            self._settings_refresh_pending.add(GEOFENCE_STATUS)
         self._firmware_status_pending.update(
             FIRMWARE_TARGETS.keys() & (self.data or {})
         )
@@ -1113,6 +1127,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (CUTTING_EVENTS,)
         if self.data and STATION_SETTING_KEYS & self.data.keys():
             commands += STATION_SETTINGS_SUBSCRIPTIONS
+        if self.data and (GEOFENCE_SETTING_KEYS | {GEOFENCE_STATUS}) & self.data.keys():
+            commands += (GEOFENCE_EVENTS,)
         commands += tuple(
             command
             for family, command in WIRED_SETTINGS_SUBSCRIPTIONS.items()
@@ -1369,6 +1385,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             CommandRejected, MowerConnectionError, ValueError
                         ):
                             await self._async_refresh_gps_navigation(data)
+                    if GEOFENCE_STATUS in keys and self.client.is_connected():
+                        with suppress(
+                            CommandRejected, MowerConnectionError, ValueError
+                        ):
+                            await self._async_refresh_geofence_status(data)
                 if self._cutting_refresh_pending and self.client.is_connected():
                     self._cutting_refresh_pending = False
                     await self._async_refresh_settings(data, CUTTING_SETTING_KEYS)
@@ -1632,6 +1653,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 ("position", None),
                 ("local_position", None),
                 ("gps_navigation_status", None),
+                (GEOFENCE_STATUS, None),
                 ("cutting_status", None),
                 ("installation_selection", None),
                 ("map_previews", None),
@@ -1762,6 +1784,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         await self._async_refresh_gps(values)
                     elif key == "gps_navigation_status":
                         await self._async_refresh_gps_navigation(values)
+                    elif key == GEOFENCE_STATUS:
+                        await self._async_refresh_geofence_status(values)
                     elif key == "cutting_status":
                         await self._async_refresh_cutting_status(values)
                     elif key == GLOBAL_HEIGHT_MM:
@@ -2063,6 +2087,21 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             status = await async_read_gps_navigation_status(self.client)
             if status is not None:
                 data["gps_navigation_status"] = status
+
+    async def _async_refresh_geofence_status(self, data: MowerData) -> None:
+        data.pop(GEOFENCE_STATUS, None)
+        if GEOFENCE_STATUS in self._unsupported:
+            return
+        try:
+            status = await async_read_geofence_status(self.client)
+        except CommandRejected as err:
+            if err.unsupported:
+                self._unsupported.add(GEOFENCE_STATUS)
+            elif err.result != ResponseResult.NOT_AVAILABLE:
+                raise
+        else:
+            if status is not None:
+                data[GEOFENCE_STATUS] = status
 
     async def _async_refresh_cutting_status(self, data: MowerData) -> None:
         for key in CUTTING_STATUS_KEYS:
@@ -2454,6 +2493,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             await self._async_refresh_global_height(data)
                     if data != self.data:
                         self.async_set_updated_data(data)
+            elif setting.key == "geofence_enabled":
+                data = dict(self.data)
+                with suppress(CommandRejected, MowerConnectionError, ValueError):
+                    await self._async_refresh_geofence_status(data)
+                if data != self.data:
+                    self.async_set_updated_data(data)
 
     async def async_set_global_height_mm(self, value: int) -> None:
         """Set the global cutting height using the mower's current range."""

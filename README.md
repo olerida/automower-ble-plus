@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.93** · See whether a compatible mower reports being inside or outside its enabled GeoFence.
 - **v0.92** · Wired installation settings refresh when supported mowers report Bluetooth changes.
 - **v0.91** · Headlights, ultrasonic sensors, GPS-assisted navigation and FlexiFence refresh when supported mowers report Bluetooth changes.
 - **v0.90** · ECO mode and the mower house setting refresh when a compatible mower reports a change over Bluetooth.

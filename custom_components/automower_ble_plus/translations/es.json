@@ -1220,6 +1220,13 @@
           "map_in_use": "Mapa GPS en uso"
         }
       },
+      "geofence_status": {
+        "name": "Estado de GeoFence",
+        "state": {
+          "outside": "Fuera de GeoFence",
+          "inside": "Dentro de GeoFence"
+        }
+      },
       "current_cutting_height_percentage": {
         "name": "Porcentaje actual de altura de corte"
       },
