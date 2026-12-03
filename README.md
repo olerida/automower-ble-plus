@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.97** · Check the BLE node version and firmware profile match in the downloaded diagnostics.
 - **v0.96** · Recover sooner when the Bluetooth adapter loses the mower during a command.
 - **v0.95** · Set the Frost Guard temperature threshold on compatible firmware.
 - **v0.94** · See detailed anti-theft alarm states and receive Bluetooth updates on compatible mowers.
@@ -179,6 +180,8 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 - When the mower provides a valid position, you can enable its device tracker in Home Assistant.
 
 The Automower 420 is the reference model. Automated tests reproduce pairing and capability detection with a simulated mower. The [BLE protocol inventory](docs/ble.md) documents coverage and features awaiting verification on physical hardware.
+
+Download diagnostics from the integration menu in Home Assistant to check the mower's BLE node version, whether it matches the firmware catalogue and which settings the mower reported.
 
 This community integration uses AutoMower-BLE for pairing and Bluetooth channel setup. [AutoMower-BLE project](https://github.com/alistair23/AutoMower-BLE)
 

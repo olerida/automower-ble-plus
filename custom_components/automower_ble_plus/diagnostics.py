@@ -1,6 +1,7 @@
 """Downloadable support information for Automower BLE Plus."""
 
 from dataclasses import asdict
+from re import fullmatch
 
 from homeassistant.core import HomeAssistant
 
@@ -18,17 +19,22 @@ async def async_get_config_entry_diagnostics(
 ) -> dict:
     """Report model and BLE capabilities without the PIN or device address."""
     coordinator = entry.runtime_data
+    version = coordinator.ble_node_version
     return {
         "model": coordinator.device_info.get("model"),
         "model_id": coordinator.device_info.get("model_id"),
         "firmware": coordinator.device_info.get("sw_version"),
         "connected": coordinator.client.is_connected(),
+        "ble_node_version": version
+        if version and fullmatch(r"[a-zA-Z0-9._-]{1,100}", version)
+        else None,
+        "ble_profile_recognized": coordinator.firmware_profile is not None,
         "available_settings": sorted(coordinator.setting_variants),
         "telemetry": {
             key: asdict(value)
             if isinstance(value, (FirmwareStatus, GlobalCuttingHeight, PlannerOverride))
             else value
-            for key, value in coordinator.data.items()
+            for key, value in (coordinator.data or {}).items()
             if key
             not in (
                 "latitude",

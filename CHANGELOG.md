@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.97.0
+
+- Downloaded diagnostics include the mower's BLE node version and whether it matched a firmware profile. This helps identify which model-specific controls the integration can offer.
+
 ## v0.96.0
 
 - Detect Bluetooth link loss even when the adapter sends no final notification, so an in-flight command can fail promptly and the integration can reconnect.

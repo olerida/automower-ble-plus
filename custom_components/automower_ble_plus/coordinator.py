@@ -435,6 +435,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self.client = AutomowerClient(self.address, entry.data.get(CONF_PIN))
         self.client.event_callback = self._async_on_event
         self.device_info: DeviceInfo
+        self.ble_node_version: str | None = None
         self.firmware_profile: FirmwareProfile | None = None
         self._site_map_snapshot: tuple[str, str, bool] | None = None
         self._map_path_min_width = DEFAULT_MAP_PATH_WIDTH_MINIMUM
@@ -1291,6 +1292,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._travel_speed_cm_per_second = TRAVEL_SPEED_CM_PER_SECOND.get(
             model_id, DEFAULT_TRAVEL_SPEED_CM_PER_SECOND
         )
+        self.ble_node_version = node_version or None
         self.firmware_profile = await self.hass.async_add_executor_job(
             get_firmware_profile, model_id, node_version
         )

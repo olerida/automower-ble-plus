@@ -2689,6 +2689,8 @@ async def test_mower_name_uses_utf16_and_only_appears_after_valid_read(
         await entity.async_set_value("Jardín")
     assert entity.native_value == "A" * 21
     support = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert support["ble_node_version"] == "App-G3_devicetype-5.0"
+    assert support["ble_profile_recognized"] is True
     assert "serial_number" not in support
     assert "mower_name" not in support["telemetry"]
     await coordinator.async_shutdown()
