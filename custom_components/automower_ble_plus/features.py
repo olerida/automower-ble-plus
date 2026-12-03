@@ -47,6 +47,15 @@ IS_DAYLIGHT = Command(5472, 2)
 CONNECT_FAMILY = 4738
 CONNECT_ENABLED_KEY = "automower_connect_enabled"
 STARTUP_SEQUENCE_REQUIRED = "startup_sequence_required"
+POWER_MODE = "mower_power_mode"
+POWER_MODE_OPTIONS = (
+    "starting",
+    "active",
+    "standby",
+    "shutdown",
+    "entering_standby",
+    "shutting_down",
+)
 FROST_SETTING_KEYS = frozenset({"frost_guard", "frost_guard_temperature"})
 
 ACCESSORY_SETTINGS_EVENTS = {
@@ -603,6 +612,7 @@ def theft_update_keys(event: Event) -> frozenset[str]:
 
 
 READINGS = {
+    POWER_MODE: Reading(Command(4674, 1), U8),
     "charging": Reading(Command(4106, 21), U8),
     "remaining_charging_time": Reading(Command(4106, 22), U32),
     "battery_voltage": Reading(Command(4106, 1), U16),

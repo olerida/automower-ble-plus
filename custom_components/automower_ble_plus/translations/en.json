@@ -1266,6 +1266,17 @@
           "inside": "Inside the GeoFence"
         }
       },
+      "mower_power_mode": {
+        "name": "Mower power mode",
+        "state": {
+          "starting": "Starting",
+          "active": "Active",
+          "standby": "Standby",
+          "shutdown": "Shut down",
+          "entering_standby": "Entering standby",
+          "shutting_down": "Shutting down"
+        }
+      },
       "current_cutting_height_percentage": {
         "name": "Current cutting height percentage"
       },

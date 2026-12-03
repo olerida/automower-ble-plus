@@ -1282,6 +1282,39 @@ async def test_estimated_end_of_charge_tracks_live_remaining_time(
 
 
 @pytest.mark.asyncio
+async def test_mower_power_mode_only_exposes_recognized_values(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    reading = (Command(4674, 1), b"")
+    client.values[reading] = b"\x06"
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        assert not any(entity.key == "mower_power_mode" for entity in entities)
+
+        client.values[reading] = b"\x02"
+        await coordinator.async_refresh_optional()
+        power = next(entity for entity in entities if entity.key == "mower_power_mode")
+        assert power.native_value == "standby"
+
+        client.values[reading] = b"\x02\x00"
+        await coordinator.async_refresh_optional()
+        assert not power.available
+
+        client.values[reading] = b"\x00"
+        await coordinator.async_refresh_optional()
+        assert power.native_value == "starting"
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_battery_voltage_omits_zero_and_recovers_on_a_valid_read(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

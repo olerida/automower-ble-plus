@@ -1266,6 +1266,17 @@
           "inside": "Dentro de GeoFence"
         }
       },
+      "mower_power_mode": {
+        "name": "Estado de alimentación del cortacésped",
+        "state": {
+          "starting": "Iniciando",
+          "active": "Activo",
+          "standby": "En espera",
+          "shutdown": "Apagado",
+          "entering_standby": "Entrando en espera",
+          "shutting_down": "Apagándose"
+        }
+      },
       "current_cutting_height_percentage": {
         "name": "Porcentaje actual de altura de corte"
       },

@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.98.0
+
+- The **Mower power mode** diagnostic sensor reports power startup, active, standby, shutdown and transitions when the mower supplies a valid Bluetooth reading. It is independent of the mowing activity sensor.
+
 ## v0.97.2
 
 - Charging station search uses the guide wire count reported by the mower. Extra guide toggles and delays are omitted even if the firmware reports those search slots as available.

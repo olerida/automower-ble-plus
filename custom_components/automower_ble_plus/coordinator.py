@@ -136,6 +136,8 @@ from .features import (
     GET_STATISTICS,
     MINIMUM_LEGACY_BOUNDARY_CORRIDOR,
     MODEL,
+    POWER_MODE,
+    POWER_MODE_OPTIONS,
     READINGS,
     SET_LEGACY_BOUNDARY_CORRIDOR,
     STARTUP_SEQUENCE_REQUIRED,
@@ -1727,6 +1729,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             )
                         elif key == "battery_voltage" and value == 0:
                             values.pop(key, None)
+                        elif key == POWER_MODE and value >= len(POWER_MODE_OPTIONS):
+                            values.pop(key, None)
                         else:
                             values[key] = value
                         if (
@@ -1837,10 +1841,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                         if key in FIRMWARE_TARGETS or key in (
                             "mower_name",
                             "weekly_schedule",
+                            POWER_MODE,
                         ):
                             values.pop(key, None)
                 except ValueError, StructError:
-                    if key == "weekly_schedule":
+                    if key in ("weekly_schedule", POWER_MODE):
                         values.pop(key, None)
                     LOGGER.debug("Unexpected response while reading %s", key)
                 except MowerConnectionError:

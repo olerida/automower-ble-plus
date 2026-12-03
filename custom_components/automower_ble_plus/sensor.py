@@ -36,6 +36,7 @@ from .entity import (
 )
 from .epos import EPOS_ENUM_OPTIONS
 from .faults import FAULT_STATES, message_description
+from .features import POWER_MODE, POWER_MODE_OPTIONS
 from .firmware import get_message_key
 from .geofence import GEOFENCE_STATES, GEOFENCE_STATUS
 from .planner import (
@@ -81,6 +82,7 @@ _COUNTER = SensorStateClass.TOTAL_INCREASING
 _MOWER_ACTIVITIES = tuple(activity.name.lower() for activity in MowerActivity)
 _DESCRIPTIONS = (
     _description("battery", SensorDeviceClass.BATTERY, PERCENTAGE, _MEASUREMENT),
+    _description(POWER_MODE, SensorDeviceClass.ENUM, options=POWER_MODE_OPTIONS),
     _description(STATION_SERIAL),
     _description(
         "local_heading",
