@@ -9,10 +9,12 @@ import automower_ble.protocol
 import pytest
 from automower_ble.protocol import ResponseResult
 
+from custom_components.automower_ble_plus import transport
 from custom_components.automower_ble_plus.station import async_pair_charging_station
 from custom_components.automower_ble_plus.transport import (
     AutomowerClient,
     CommandRejected,
+    MowerConnectionError,
 )
 from custom_components.automower_ble_plus.wire import Command, Event, Frame, pop_frame
 
@@ -116,5 +118,52 @@ async def test_authenticated_gatt_exchange(monkeypatch, pin, result):
         with pytest.raises(ValueError, match="did not confirm"):
             await async_pair_charging_station(client, 1)
         assert gatt.is_connected
-        await client.disconnect()
+
+        model = Command(4698, 9)
+        write = gatt.write_gatt_char
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def hold_reply(characteristic, data, *, response):
+            entered.set()
+            await release.wait()
+            await write(characteristic, data, response=response)
+
+        monkeypatch.setattr(gatt, "write_gatt_char", hold_reply)
+        current = asyncio.create_task(client.command(model))
+        await entered.wait()
+        queued = asyncio.create_task(client.command(model))
+        await original_sleep(0)
+        queued.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await queued
+        assert gatt.is_connected
+        release.set()
+        assert await current == b"\x05\x00"
+
+        async def lose_link(*args, **kwargs):
+            gatt.is_connected = False
+
+        # Wake the reader so its next notification wait uses the shorter interval.
+        monkeypatch.setattr(transport, "_DISCONNECT_CHECK_INTERVAL", 0.02)
+        await gatt.notify(None, b"")
+        await original_sleep(0)
+        monkeypatch.setattr(gatt, "write_gatt_char", lose_link)
+        with pytest.raises(MowerConnectionError) as failure:
+            await client.command(model, timeout=1)
+        assert isinstance(failure.value.__cause__, MowerConnectionError)
+        assert not client.is_connected()
+
+        replacement = FakeGatt()
+        monkeypatch.setattr(
+            automower_ble.protocol,
+            "establish_connection",
+            AsyncMock(return_value=replacement),
+        )
+        try:
+            assert await client.connect(SimpleNamespace(name="Automower 420")) == result
+            assert await client.command(model) == b"\x05\x00"
+        finally:
+            await client.disconnect()
+        assert not replacement.is_connected
     assert not gatt.is_connected

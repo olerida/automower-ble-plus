@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.96.0
+
+- Detect Bluetooth link loss even when the adapter sends no final notification, so an in-flight command can fail promptly and the integration can reconnect.
+- Cancelling a command that is still queued leaves the active Bluetooth exchange intact.
+
 ## v0.95.0
 
 - Firmware that reports a writable Frost Guard temperature threshold exposes a 0–10 °C control. Home Assistant checks availability and reads the saved value back over Bluetooth.

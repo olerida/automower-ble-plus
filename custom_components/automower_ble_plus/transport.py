@@ -17,6 +17,7 @@ _LOGIN = Command(4664, 4)
 _KEEP_ALIVE = Command(4674, 2)
 _GET_MAIN_NODE_VERSION = Command(96, 0)
 _RESPONSE_TIMEOUT = 12
+_DISCONNECT_CHECK_INTERVAL = 1
 _GATT_WRITE_SIZE = 17
 _LOGGER = logging.getLogger(__name__)
 
@@ -132,8 +133,8 @@ class AutomowerClient(BLEClient):
         request = command.request(self.channel_id, payload)
         response = None
         event = None
-        try:
-            async with self.lock, asyncio.timeout(timeout):
+        async with self.lock:
+            try:
                 if not self.is_connected():
                     raise MowerConnectionError("The mower closed the HCP channel")
                 pending: asyncio.Queue[Frame | Exception] = asyncio.Queue()
@@ -142,30 +143,31 @@ class AutomowerClient(BLEClient):
                     (command.family, event_ids) if event_ids else None
                 )
                 try:
-                    await self._write_request(request.encode())
-                    while response is None or (event_ids and event is None):
-                        received = await pending.get()
-                        if isinstance(received, Exception):
-                            raise received
-                        reply = command.response(self.channel_id, received)
-                        if reply is None:
-                            event = Event.decode(received)
-                        else:
-                            result, response = reply
-                            if result:
-                                raise CommandRejected(command, result)
+                    async with asyncio.timeout(timeout):
+                        await self._write_request(request.encode())
+                        while response is None or (event_ids and event is None):
+                            received = await pending.get()
+                            if isinstance(received, Exception):
+                                raise received
+                            reply = command.response(self.channel_id, received)
+                            if reply is None:
+                                event = Event.decode(received)
+                            else:
+                                result, response = reply
+                                if result:
+                                    raise CommandRejected(command, result)
                 finally:
                     self._pending = self._expected_events = None
-        except (BleakError, FrameError, MowerConnectionError, TimeoutError) as err:
-            await self.disconnect()
-            if event_ids and response is not None and event is None:
-                raise MowerConnectionError(
-                    "The mower accepted the command, but its result event was not received"
-                ) from err
-            raise MowerConnectionError("HCP exchange failed") from err
-        except asyncio.CancelledError:
-            await self.disconnect()
-            raise
+            except (BleakError, FrameError, MowerConnectionError, TimeoutError) as err:
+                await self.disconnect()
+                if event_ids and response is not None and event is None:
+                    raise MowerConnectionError(
+                        "The mower accepted the command, but its result event was not received"
+                    ) from err
+                raise MowerConnectionError("HCP exchange failed") from err
+            except asyncio.CancelledError:
+                await self.disconnect()
+                raise
         return response, event
 
     async def keep_alive(self) -> None:
@@ -223,9 +225,14 @@ class AutomowerClient(BLEClient):
         while client.is_connected:
             if (frame := pop_frame(self._notification_buffer)) is not None:
                 yield frame
-            elif (chunk := await self.queue.get()) is None:
-                return
             else:
+                try:
+                    async with asyncio.timeout(_DISCONNECT_CHECK_INTERVAL):
+                        chunk = await self.queue.get()
+                except TimeoutError:
+                    continue
+                if chunk is None:
+                    return
                 self._notification_buffer.extend(chunk)
 
     async def _read_notifications(self) -> None:

@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.96** · Recover sooner when the Bluetooth adapter loses the mower during a command.
 - **v0.95** · Set the Frost Guard temperature threshold on compatible firmware.
 - **v0.94** · See detailed anti-theft alarm states and receive Bluetooth updates on compatible mowers.
 - **v0.93** · See whether a compatible mower reports being inside or outside its enabled GeoFence.
