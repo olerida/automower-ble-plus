@@ -485,13 +485,49 @@
         "name": "Charging"
       },
       "theft_motion_alarm": {
-        "name": "Movement alarm"
+        "name": "Movement alarm",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Alarm state",
+            "state": {
+              "idle": "Idle",
+              "pending": "Pending",
+              "active": "Active",
+              "disabled": "Disabled",
+              "enabled": "Enabled"
+            }
+          }
+        }
       },
       "theft_geofence_alarm": {
-        "name": "GeoFence alarm"
+        "name": "GeoFence alarm",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Alarm state",
+            "state": {
+              "idle": "Idle",
+              "pending": "Pending",
+              "active": "Active",
+              "disabled": "Disabled",
+              "enabled": "Enabled"
+            }
+          }
+        }
       },
       "theft_stop_alarm": {
-        "name": "STOP alarm"
+        "name": "STOP alarm",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Alarm state",
+            "state": {
+              "idle": "Idle",
+              "pending": "Pending",
+              "active": "Active",
+              "disabled": "Disabled",
+              "enabled": "Enabled"
+            }
+          }
+        }
       },
       "in_charging_station": {
         "name": "Mower in charging station"

@@ -561,6 +561,36 @@ THEFT_STATUS_READINGS = {
     "theft_geofence_alarm": Reading(Command(4736, 25), U8),
     "theft_stop_alarm": Reading(Command(4736, 26), U8),
 }
+THEFT_EVENTS = Command(4736, 18)
+THEFT_ALARM_STATES = ("idle", "pending", "active", "disabled", "enabled")
+THEFT_SETTINGS_EVENT_KEYS = frozenset(
+    {
+        "stop_pin_required",
+        "theft_alarm_on_motion",
+        "theft_alarm_on_stop",
+        "theft_alarm_duration",
+    }
+)
+
+
+def theft_update_keys(event: Event) -> frozenset[str]:
+    """Return the anti-theft readings affected by a validated notification."""
+    if event.family == THEFT_EVENTS.family:
+        if (
+            event.event_id == 0
+            and len(event.payload) == 7
+            and all(value in (0, 1) for value in event.payload[:3])
+        ):
+            return THEFT_SETTINGS_EVENT_KEYS
+        if (
+            event.event_id == 1
+            and len(event.payload) == 8
+            and all(value < len(THEFT_ALARM_STATES) for value in event.payload[:3])
+            and event.payload[7] < len(THEFT_ALARM_STATES)
+        ):
+            return frozenset(THEFT_STATUS_READINGS)
+    return frozenset()
+
 
 READINGS = {
     "charging": Reading(Command(4106, 21), U8),

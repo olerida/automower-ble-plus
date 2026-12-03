@@ -4664,14 +4664,18 @@ async def test_theft_alarm_configuration_requires_the_operator_pin(
     coordinator.client = client
     entry.runtime_data = coordinator
     duration = Command(4736, 15)
+    subscribe = (Command(4736, 18), b"")
+    stop_alarm = (Command(4736, 26), b"")
     client.values.update(
         {
             (duration, b""): U32.pack(120),
             (Command(4736, 7), b""): b"\x01",
             (Command(4736, 13), b""): b"\x01",
-            (Command(4736, 26), b""): b"\x02",
+            stop_alarm: b"\x02",
         }
     )
+    if pin:
+        client.values[subscribe] = b""
     send = client.command
 
     async def command(operation, payload=b""):
@@ -4681,6 +4685,7 @@ async def test_theft_alarm_configuration_requires_the_operator_pin(
         return await send(operation, payload)
 
     monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
     await coordinator._async_setup()
     coordinator.async_set_updated_data(await coordinator._async_update_data())
     entities = []
@@ -4688,15 +4693,31 @@ async def test_theft_alarm_configuration_requires_the_operator_pin(
         await platform.async_setup_entry(coordinator.hass, entry, entities.extend)
     await coordinator.async_refresh_optional()
     detected = {entity.key: entity for entity in entities}
-    assert detected["theft_stop_alarm"].is_on
-    client.values[Command(4736, 26), b""] = b"\x04"
-    await coordinator.async_keep_alive()
-    assert not detected["theft_stop_alarm"].is_on
+    alarm = detected["theft_stop_alarm"]
+    assert alarm.is_on
+    assert alarm.extra_state_attributes == {"alarm_state": "active"}
+    await coordinator.async_refresh()
+    assert client.calls.count(subscribe) == 1
+    client.values[stop_alarm] = b"\x04"
+    coordinator._async_on_event(Event(4736, 1, pack("<BBBIB", 4, 4, 255, 0, 4)))
+    assert coordinator._event_refresh_task is None
+    coordinator._async_on_event(Event(4736, 1, pack("<BBBIB", 4, 4, 2, 70, 2)))
+    if pin:
+        await coordinator._event_refresh_task
+    else:
+        assert coordinator._event_refresh_task is None
+        await coordinator.async_keep_alive()
+    assert not alarm.is_on
+    assert alarm.extra_state_attributes == {"alarm_state": "enabled"}
     assert "theft_alarm_on_motion" not in detected
     if pin:
         assert detected["theft_alarm_on_stop"].is_on
         alarm_duration = detected["theft_alarm_duration"]
         assert alarm_duration.native_value == 120
+        client.values[duration, b""] = U32.pack(240)
+        coordinator._async_on_event(Event(4736, 0, pack("<BBBI", 1, 0, 1, 120)))
+        await coordinator._event_refresh_task
+        assert alarm_duration.native_value == 240
         await alarm_duration.async_set_native_value(180)
         assert alarm_duration.native_value == 180
     else:

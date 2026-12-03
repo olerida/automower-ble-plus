@@ -13,7 +13,7 @@ from .connect_module import CELLULAR_MODEM_ENABLED
 from .coordinator import MowerEntry
 from .entity import MowerValueEntity, async_add_detected
 from .epos import EPOS_BINARY_KEYS
-from .features import CONNECT_ENABLED_KEY, STARTUP_SEQUENCE_REQUIRED
+from .features import CONNECT_ENABLED_KEY, STARTUP_SEQUENCE_REQUIRED, THEFT_ALARM_STATES
 from .fota import FIRMWARE_UPDATE_REQUIRED
 from .station import STATION_CONNECTED
 from .vision import VISION_STATUS_KEYS
@@ -112,6 +112,13 @@ class TheftAlarmSensor(MowerValueEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         value = self.value
         return value == 2 if value in (0, 1, 2, 3, 4) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        value = self.value
+        if isinstance(value, int) and 0 <= value < len(THEFT_ALARM_STATES):
+            return {"alarm_state": THEFT_ALARM_STATES[value]}
+        return None
 
 
 class InChargingStationSensor(MowerValueEntity, BinarySensorEntity):

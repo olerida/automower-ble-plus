@@ -140,6 +140,8 @@ from .features import (
     STARTUP_SEQUENCE_REQUIRED,
     STATISTIC_KEYS,
     STATISTICS,
+    THEFT_EVENTS,
+    THEFT_SETTINGS_EVENT_KEYS,
     THEFT_STATUS_READINGS,
     U8,
     U16,
@@ -150,6 +152,7 @@ from .features import (
     SettingVariant,
     accessory_settings_update,
     settings_for_model,
+    theft_update_keys,
     wired_settings_update,
 )
 from .firmware import FirmwareProfile, get_firmware_profile
@@ -932,6 +935,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         ):
             self._settings_refresh_pending.update(settings_keys)
             self._async_schedule_event_refresh()
+        elif THEFT_EVENTS in self._active_subscriptions and (
+            theft_keys := theft_update_keys(event)
+        ):
+            self._settings_refresh_pending.update(theft_keys)
+            self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
             self._async_schedule_event_refresh()
@@ -1096,6 +1104,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             self._settings_refresh_pending.update(keys & (self.data or {}).keys())
         if GEOFENCE_STATUS in (self.data or {}):
             self._settings_refresh_pending.add(GEOFENCE_STATUS)
+        self._settings_refresh_pending.update(
+            (THEFT_STATUS_READINGS.keys() | THEFT_SETTINGS_EVENT_KEYS)
+            & (self.data or {}).keys()
+        )
         self._firmware_status_pending.update(
             FIRMWARE_TARGETS.keys() & (self.data or {})
         )
@@ -1129,6 +1141,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += STATION_SETTINGS_SUBSCRIPTIONS
         if self.data and (GEOFENCE_SETTING_KEYS | {GEOFENCE_STATUS}) & self.data.keys():
             commands += (GEOFENCE_EVENTS,)
+        if (
+            self.data
+            and (THEFT_STATUS_READINGS.keys() | THEFT_SETTINGS_EVENT_KEYS)
+            & self.data.keys()
+        ):
+            commands += (THEFT_EVENTS,)
         commands += tuple(
             command
             for family, command in WIRED_SETTINGS_SUBSCRIPTIONS.items()
@@ -1390,6 +1408,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             CommandRejected, MowerConnectionError, ValueError
                         ):
                             await self._async_refresh_geofence_status(data)
+                    if (
+                        THEFT_STATUS_READINGS.keys() & keys
+                        and self.client.is_connected()
+                    ):
+                        await self._async_refresh_theft_alarms(data)
                 if self._cutting_refresh_pending and self.client.is_connected():
                     self._cutting_refresh_pending = False
                     await self._async_refresh_settings(data, CUTTING_SETTING_KEYS)
@@ -1835,23 +1858,26 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 LOGGER.debug("Automower keepalive failed")
                 return
             data = dict(self.data)
-            for key, reading in THEFT_STATUS_READINGS.items():
-                if key not in data:
-                    continue
-                try:
-                    data[key] = await self._read(reading)
-                except CommandRejected as err:
-                    if err.unsupported:
-                        self._unsupported.add(key)
-                        data.pop(key, None)
-                except ValueError:
-                    LOGGER.debug("Unexpected response while reading %s", key)
-                except MowerConnectionError:
-                    return
+            await self._async_refresh_theft_alarms(data)
             if data != self.data:
                 self.async_set_updated_data(data)
         if self.wire_test_active or self.docking_installation_active:
             await self.async_request_refresh()
+
+    async def _async_refresh_theft_alarms(self, data: MowerData) -> None:
+        for key, reading in THEFT_STATUS_READINGS.items():
+            if key not in data:
+                continue
+            try:
+                data[key] = await self._read(reading)
+            except CommandRejected as err:
+                if err.unsupported:
+                    self._unsupported.add(key)
+                    data.pop(key, None)
+            except ValueError:
+                LOGGER.debug("Unexpected response while reading %s", key)
+            except MowerConnectionError:
+                return
 
     async def _async_refresh_epos(self, data: MowerData) -> None:
         profile = self.firmware_profile

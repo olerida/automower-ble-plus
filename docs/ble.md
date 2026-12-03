@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+The APK declares the theft protection settings and status subscription (4736:18) in 124 profiles. The settings event contains three Boolean fields and the alarm duration. The status event contains three alarm states, a message code and the combined alarm state. Home Assistant uses these events to reread the available controls and alarm states. The binary sensors distinguish an active alarm and also show the firmware's detailed state. The known Automower 420 G3 profile lacks these status getters and the subscription.
+
 In 137 TIF profiles, the GeoFence family declares `GetStatus` (4734:9), with 0 for outside and 1 for inside, and `SubscribeAllEvents` (4734:12). Home Assistant checks that GeoFence is available and enabled before reading the status. It updates the sensor and available settings after validated GeoFence notifications. The known Automower 420 G3 profile lacks the status read and subscription.
 
 Wired installation subscriptions are declared for FollowWire (4706:19, 100 TIF profiles), SearchChargingStation (4708:8, 100), DrivingSettings (4712:9, 147) and LeaveChargingStation (4716:16, 153). A valid starting-point event causes Home Assistant to reread only that point. Other event layouts refresh the associated corridor, station search, drive-past-wire, reversing distance or departure controls. The 420 G3 profile declares the settings and event layouts, and uses scheduled reads because it lacks these subscriptions.

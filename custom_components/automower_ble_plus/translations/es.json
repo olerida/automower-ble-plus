@@ -485,13 +485,49 @@
         "name": "En carga"
       },
       "theft_motion_alarm": {
-        "name": "Alarma por movimiento"
+        "name": "Alarma por movimiento",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Estado de la alarma",
+            "state": {
+              "idle": "En reposo",
+              "pending": "Pendiente",
+              "active": "Activa",
+              "disabled": "Desactivada",
+              "enabled": "Activada"
+            }
+          }
+        }
       },
       "theft_geofence_alarm": {
-        "name": "Alarma GeoFence"
+        "name": "Alarma GeoFence",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Estado de la alarma",
+            "state": {
+              "idle": "En reposo",
+              "pending": "Pendiente",
+              "active": "Activa",
+              "disabled": "Desactivada",
+              "enabled": "Activada"
+            }
+          }
+        }
       },
       "theft_stop_alarm": {
-        "name": "Alarma del botón STOP"
+        "name": "Alarma del botón STOP",
+        "state_attributes": {
+          "alarm_state": {
+            "name": "Estado de la alarma",
+            "state": {
+              "idle": "En reposo",
+              "pending": "Pendiente",
+              "active": "Activa",
+              "disabled": "Desactivada",
+              "enabled": "Activada"
+            }
+          }
+        }
       },
       "in_charging_station": {
         "name": "Cortacésped en la estación"

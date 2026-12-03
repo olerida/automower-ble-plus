@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.94.0
+
+- Motion, GeoFence and STOP alarm sensors show the mower's reported status. Compatible firmware sends Bluetooth events that refresh the alarm sensors and supported anti-theft settings.
+
 ## v0.93.0
 
 - Compatible mowers expose an inside or outside GeoFence sensor while GeoFence is enabled. Bluetooth notifications refresh the sensor and supported fence settings.
