@@ -123,6 +123,7 @@ from .features import (
     CONNECT_FAMILY,
     EXIT_ANGLE_KEYS,
     EXIT_ANGLE_PAIRS,
+    FROST_SETTING_KEYS,
     GET_ACTIVITY,
     GET_BATTERY,
     GET_FIRMWARE,
@@ -2484,6 +2485,10 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise HomeAssistantError(
                     "The mower did not confirm the Weather Timer setting"
                 )
+            elif setting.key in FROST_SETTING_KEYS and actual != value:
+                raise HomeAssistantError(
+                    "The mower did not confirm the Frost Guard setting"
+                )
             elif setting.key in _FIRMWARE_AUTOMATION_SETTINGS and actual != value:
                 raise HomeAssistantError(
                     "The mower did not confirm the firmware update setting"
@@ -2626,6 +2631,12 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             ):
                 raise ValueError("The mower does not report an available Weather Timer")
             if (
+                setting.key in FROST_SETTING_KEYS
+                and (available := variant.availability_read) is not None
+                and await self._read(available) != 1
+            ):
+                raise ValueError("The mower does not report available Frost Guard")
+            if (
                 setting.key in _FIRMWARE_AUTOMATION_SETTINGS
                 and (available := variant.availability_read) is not None
                 and await self._read(available) != 1
@@ -2653,6 +2664,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 raise ValueError("The end angle must be at or above the start angle")
             await self.client.command(variant.write, payload)
             actual = await self._read(variant.read)
+            if (
+                setting.key in FROST_SETTING_KEYS
+                and not setting.minimum <= actual <= setting.maximum
+            ):
+                data = dict(self.data)
+                data.pop(setting.key, None)
+                self.async_set_updated_data(data)
+                raise ValueError("The mower returned an invalid Frost Guard setting")
             if setting.key in _FIRMWARE_AUTOMATION_SETTINGS and actual not in (0, 1):
                 data = dict(self.data)
                 data.pop(setting.key, None)

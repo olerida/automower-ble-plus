@@ -1927,6 +1927,76 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("supports_threshold", [False, True])
+async def test_frost_threshold_requires_firmware_support_and_confirms_writes(
+    tmp_path, monkeypatch, supports_threshold
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    availability = (Command(5370, 0), b"")
+    reader = (Command(5370, 10), b"")
+    setter = Command(5370, 11)
+    client.values.update({availability: b"\x01", (Command(5370, 1), b""): b"\x01"})
+    if supports_threshold:
+        client.values.update({reader: pack("<h", 5), (Command(5370, 9), b""): b""})
+    send = client.command
+    writes = []
+    accept_write = True
+
+    async def command(operation, payload=b""):
+        if operation == setter:
+            writes.append(payload)
+            if accept_write:
+                client.values[reader] = payload
+            return b""
+        return await send(operation, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await switch.async_setup_entry(hass, entry, entities.extend)
+        await number.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        detected = {entity.key: entity for entity in entities}
+        assert detected["frost_guard"].is_on
+        if not supports_threshold:
+            assert "frost_guard_temperature" not in detected
+            return
+
+        threshold = detected["frost_guard_temperature"]
+        assert (threshold.native_min_value, threshold.native_max_value) == (0, 10)
+        assert threshold.native_value == 5
+        await threshold.async_set_native_value(0)
+        assert writes == [pack("<h", 0)]
+        assert threshold.native_value == 0
+
+        accept_write = False
+        with pytest.raises(HomeAssistantError, match="did not confirm"):
+            await threshold.async_set_native_value(10)
+        client.values[reader] = pack("<h", 8)
+        coordinator._async_on_event(Event(5370, 0, b"\x01\x01"))
+        await coordinator._event_refresh_task
+        assert threshold.native_value == 8
+
+        client.values[availability] = b"\x00"
+        with pytest.raises(HomeAssistantError, match="available Frost Guard"):
+            await threshold.async_set_native_value(2)
+        assert writes == [pack("<h", 0), pack("<h", 10)]
+        coordinator._async_on_event(Event(5370, 0, b"\x00\x00"))
+        await coordinator._event_refresh_task
+        assert not threshold.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("supports_status", [False, True])
 async def test_geofence_status_is_live_only_while_enabled(
     tmp_path, monkeypatch, supports_status

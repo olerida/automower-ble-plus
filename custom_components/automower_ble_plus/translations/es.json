@@ -718,6 +718,9 @@
       }
     },
     "number": {
+      "frost_guard_temperature": {
+        "name": "Umbral de temperatura de la protección contra heladas"
+      },
       "global_cutting_height_mm": {
         "name": "Altura de corte general"
       },

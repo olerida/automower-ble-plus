@@ -47,6 +47,7 @@ IS_DAYLIGHT = Command(5472, 2)
 CONNECT_FAMILY = 4738
 CONNECT_ENABLED_KEY = "automower_connect_enabled"
 STARTUP_SEQUENCE_REQUIRED = "startup_sequence_required"
+FROST_SETTING_KEYS = frozenset({"frost_guard", "frost_guard_temperature"})
 
 ACCESSORY_SETTINGS_EVENTS = {
     4722: (
@@ -58,6 +59,7 @@ ACCESSORY_SETTINGS_EVENTS = {
     ),
     4728: (Command(4728, 3), frozenset({"ultrasonic"}), (2,)),
     4732: (Command(4732, 6), frozenset({"gps_assisted_navigation"}), (2,)),
+    5370: (Command(5370, 9), FROST_SETTING_KEYS, (2,)),
     5926: (Command(5926, 5), frozenset({"flexifence"}), (2,)),
     6050: (Command(6050, 5), frozenset({"flexifence"}), (2,)),
 }
@@ -245,6 +247,12 @@ _SETTINGS = (
     Setting(
         "frost_guard",
         (_variant(5370, 1, 2, available=0), _variant(5412, 1, 2, available=0)),
+    ),
+    Setting(
+        "frost_guard_temperature",
+        (_variant(5370, 10, 11, available=0, codec=I16),),
+        maximum=10,
+        unit="°C",
     ),
     Setting(
         "cutting_height", (_variant(4422, 2, 3, available=5),), minimum=1, maximum=9

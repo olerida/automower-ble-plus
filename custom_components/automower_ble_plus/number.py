@@ -1,7 +1,7 @@
 """Number entities for supported mower settings."""
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity
-from homeassistant.const import EntityCategory, UnitOfLength
+from homeassistant.const import EntityCategory, UnitOfLength, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -48,6 +48,8 @@ class AutomowerNumber(MowerSettingEntity, NumberEntity):
         self._attr_native_step = setting.step
         if setting.unit == "s":
             self._attr_device_class = NumberDeviceClass.DURATION
+        elif setting.unit == UnitOfTemperature.CELSIUS:
+            self._attr_device_class = NumberDeviceClass.TEMPERATURE
 
     @property
     def native_value(self) -> int | None:

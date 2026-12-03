@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.95.0
+
+- Firmware that reports a writable Frost Guard temperature threshold exposes a 0–10 °C control. Home Assistant checks availability and reads the saved value back over Bluetooth.
+- Compatible mowers refresh Frost Guard settings when they send a Bluetooth notification.
+
 ## v0.94.0
 
 - Motion, GeoFence and STOP alarm sensors show the mower's reported status. Compatible firmware sends Bluetooth events that refresh the alarm sensors and supported anti-theft settings.

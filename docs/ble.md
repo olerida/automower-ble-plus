@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+Fourteen TIF profiles declare the Frost Guard threshold read and write (5370:10 and 5370:11), both using a signed 16-bit value with a declared range of 0–10 °C. Home Assistant requires a successful availability and threshold read before exposing the number entity. It checks availability before writing and reports the confirmed value. In 58 profiles the 5370:9 settings subscription reports a two-byte availability and enabled-state event, which triggers a refresh of the supported Frost Guard settings. The known Automower 420 G3 profile offers the Frost Guard switch and lacks these threshold and subscription operations.
+
 The APK declares the theft protection settings and status subscription (4736:18) in 124 profiles. The settings event contains three Boolean fields and the alarm duration. The status event contains three alarm states, a message code and the combined alarm state. Home Assistant uses these events to reread the available controls and alarm states. The binary sensors distinguish an active alarm and also show the firmware's detailed state. The known Automower 420 G3 profile lacks these status getters and the subscription.
 
 In 137 TIF profiles, the GeoFence family declares `GetStatus` (4734:9), with 0 for outside and 1 for inside, and `SubscribeAllEvents` (4734:12). Home Assistant checks that GeoFence is available and enabled before reading the status. It updates the sensor and available settings after validated GeoFence notifications. The known Automower 420 G3 profile lacks the status read and subscription.

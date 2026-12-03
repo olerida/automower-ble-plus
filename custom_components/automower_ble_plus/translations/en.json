@@ -718,6 +718,9 @@
       }
     },
     "number": {
+      "frost_guard_temperature": {
+        "name": "Frost Guard temperature threshold"
+      },
       "global_cutting_height_mm": {
         "name": "Global cutting height"
       },
