@@ -1725,6 +1725,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                             values.update(
                                 blade_reset_available=1, blade_usage_time=value
                             )
+                        elif key == "battery_voltage" and value == 0:
+                            values.pop(key, None)
                         else:
                             values[key] = value
                         if (

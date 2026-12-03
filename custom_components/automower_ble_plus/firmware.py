@@ -8,6 +8,7 @@ from pathlib import Path
 
 _LEGACY = re.compile(r"App-G3_devicetype-([0-9]+)\.([0-9]+)(?![0-9])")
 _FAMILY = re.compile(r"^([0-9]+\.[0-9]+)_Main-App-")
+_G3_420_NODE_VERSION = "31.7_Main-App-P2_25.21"
 _EPOS_FIXED_DEVICE_TYPES = frozenset({24, 26, 27, 40})
 _EPOS_FIXED_VISION_MODELS = frozenset({(31, 4), (31, 5), (39, 7), (39, 8)})
 
@@ -83,6 +84,9 @@ def get_firmware_profile(
     exact = True
     if node_version in catalog["release"]:
         profile = catalog["release"][node_version]
+    elif model_id == (5, 0) and node_version == _G3_420_NODE_VERSION:
+        # This build reports the full node name instead of the legacy device type.
+        profile = catalog["legacy"].get("5.0")
     elif match := _LEGACY.search(node_version):
         device, variant = map(int, match.groups())
         if model_id != (device, variant):

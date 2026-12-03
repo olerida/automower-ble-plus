@@ -1,5 +1,10 @@
 # Automower BLE Plus changelog
 
+## v0.97.1
+
+- Match the full BLE node version observed on a physical Automower 420 to its G3 model profile.
+- Omit zero battery-voltage readings. Genuine readings remain available whenever the mower provides them.
+
 ## v0.97.0
 
 - Downloaded diagnostics include the mower's BLE node version and whether it matched a firmware profile. This helps identify which model-specific controls the integration can offer.

@@ -1278,6 +1278,35 @@ async def test_estimated_end_of_charge_tracks_live_remaining_time(
 
 
 @pytest.mark.asyncio
+async def test_battery_voltage_omits_zero_and_recovers_on_a_valid_read(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    reading = (Command(4106, 1), b"")
+    client.values[reading] = U16.pack(0)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await sensor.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        assert not any(entity.key == "battery_voltage" for entity in entities)
+
+        client.values[reading] = U16.pack(19960)
+        await coordinator.async_refresh_optional()
+        voltage = next(entity for entity in entities if entity.key == "battery_voltage")
+        assert voltage.native_value == 19960
+
+        client.values[reading] = U16.pack(0)
+        await coordinator.async_refresh_optional()
+        assert not voltage.available
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_mower_activity_sensor_distinguishes_420_states(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()

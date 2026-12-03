@@ -31,6 +31,16 @@ def test_legacy_profile_requires_the_mower_to_report_the_same_model():
     assert get_firmware_profile((23, 1), "App-G3_devicetype-5.0") is None
 
 
+def test_420_with_full_g3_node_name_uses_the_model_profile():
+    legacy = get_firmware_profile((5, 0), "App-G3_devicetype-5.0")
+    assert get_firmware_profile((5, 0), "31.7_Main-App-P2_25.21") == legacy
+    for model, version in (
+        ((5, 0), "31.7_Main-App-P2_unknown"),
+        ((23, 1), "31.7_Main-App-P2_25.21"),
+    ):
+        assert not get_firmware_profile(model, version).wire_test_states
+
+
 def test_exact_release_precedes_family_and_unknown_versions_stay_unknown():
     assert get_firmware_profile((26, 1), "40.1_Main-App-P25_26.19") == FirmwareProfile(
         150,
