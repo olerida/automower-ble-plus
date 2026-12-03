@@ -144,11 +144,13 @@ from .features import (
     U8,
     U16,
     U32,
+    WIRED_SETTINGS_SUBSCRIPTIONS,
     Reading,
     Setting,
     SettingVariant,
     accessory_settings_update,
     settings_for_model,
+    wired_settings_update,
 )
 from .firmware import FirmwareProfile, get_firmware_profile
 from .fota import (
@@ -453,7 +455,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         self._weather_timer_refresh_pending = False
         self._cutting_refresh_pending = False
         self._station_settings_refresh_pending = False
-        self._accessory_settings_pending: set[str] = set()
+        self._settings_refresh_pending: set[str] = set()
         self._firmware_status_pending: set[str] = set()
         self._work_area_refresh_pending = False
         self.wire_test: WireTest | None = None
@@ -912,10 +914,11 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         elif CUTTING_EVENTS in self._active_subscriptions and is_cutting_update(event):
             self._cutting_refresh_pending = True
             self._async_schedule_event_refresh()
-        elif accessory_keys := accessory_settings_update(
-            event, self._active_subscriptions
+        elif settings_keys := (
+            accessory_settings_update(event, self._active_subscriptions)
+            or wired_settings_update(event, self._active_subscriptions, self.settings)
         ):
-            self._accessory_settings_pending.update(accessory_keys)
+            self._settings_refresh_pending.update(settings_keys)
             self._async_schedule_event_refresh()
         elif is_planner_update(event):
             self._planner_refresh_pending = True
@@ -1016,7 +1019,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             or self._weather_timer_refresh_pending
             or self._cutting_refresh_pending
             or self._station_settings_refresh_pending
-            or self._accessory_settings_pending
+            or self._settings_refresh_pending
             or self._firmware_status_pending
             or self._work_area_refresh_pending
             or self._map_refresh_pending
@@ -1078,7 +1081,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             STATION_SETTING_KEYS & (self.data or {}).keys()
         )
         for _, keys, _ in ACCESSORY_SETTINGS_EVENTS.values():
-            self._accessory_settings_pending.update(keys & (self.data or {}).keys())
+            self._settings_refresh_pending.update(keys & (self.data or {}).keys())
         self._firmware_status_pending.update(
             FIRMWARE_TARGETS.keys() & (self.data or {})
         )
@@ -1110,6 +1113,14 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             commands += (CUTTING_EVENTS,)
         if self.data and STATION_SETTING_KEYS & self.data.keys():
             commands += STATION_SETTINGS_SUBSCRIPTIONS
+        commands += tuple(
+            command
+            for family, command in WIRED_SETTINGS_SUBSCRIPTIONS.items()
+            if any(
+                variant.read.command.family == family
+                for variant in self.setting_variants.values()
+            )
+        )
         commands += tuple(
             command
             for command, keys, _ in ACCESSORY_SETTINGS_EVENTS.values()
@@ -1349,9 +1360,9 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
                 ):
                     self._station_settings_refresh_pending = False
                     await self._async_refresh_settings(data, STATION_SETTING_KEYS)
-                if self._accessory_settings_pending and self.client.is_connected():
-                    keys = frozenset(self._accessory_settings_pending)
-                    self._accessory_settings_pending.clear()
+                if self._settings_refresh_pending and self.client.is_connected():
+                    keys = self._settings_refresh_pending.copy()
+                    self._settings_refresh_pending.clear()
                     await self._async_refresh_settings(data, keys)
                     if "gps_assisted_navigation" in keys and self.client.is_connected():
                         with suppress(

@@ -79,6 +79,22 @@ def accessory_settings_update(
     return frozenset()
 
 
+WIRED_SETTINGS_SUBSCRIPTIONS = {
+    4706: Command(4706, 19),
+    4708: Command(4708, 8),
+    4712: Command(4712, 9),
+    4716: Command(4716, 16),
+}
+_WIRED_SETTINGS_EVENT_SIZES = {
+    (4706, 0): (6, 7),
+    (4706, 5): (1,),
+    (4708, 0): (0,),
+    (4712, 0): (2, 4, 5, 17),
+    (4716, 0): (11,),
+    (4716, 1): (2,),
+}
+
+
 @dataclass(frozen=True, slots=True)
 class Reading:
     """A command with a fixed-width scalar response."""
@@ -154,6 +170,36 @@ class Setting:
         if self.option_values and value not in self.option_values:
             raise ValueError(f"{self.key} does not accept {value}")
         return variant.read.arguments + variant.read.codec.pack(value)
+
+
+def wired_settings_update(
+    event: Event, subscriptions: set[Command], settings: tuple[Setting, ...]
+) -> set[str]:
+    """Select the installation settings affected by a validated notification."""
+    command = WIRED_SETTINGS_SUBSCRIPTIONS.get(event.family)
+    if command not in subscriptions or len(event.payload) not in (
+        _WIRED_SETTINGS_EVENT_SIZES.get((event.family, event.event_id), ())
+    ):
+        return set()
+    if event.family == 4706 and event.event_id == 0:
+        point, enabled, proportion = event.payload[:3]
+        if enabled not in (0, 1) or proportion > 100:
+            return set()
+        if len(event.payload) == 7 and event.payload[6] not in (0, 1):
+            return set()
+        return {
+            setting.key
+            for setting in settings
+            if setting.index == point and setting.key.startswith("starting_point_")
+        }
+    if event.family == 4716 and event.event_id == 1:
+        return {"reversing_distance"}
+    return {
+        setting.key
+        for setting in settings
+        if setting.variants[0].read.command.family == event.family
+        and not setting.key.startswith("starting_point_")
+    }
 
 
 def _variant(

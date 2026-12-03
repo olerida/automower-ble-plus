@@ -1927,6 +1927,88 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("supports_events", [False, True])
+async def test_wired_settings_reread_the_affected_settings(
+    tmp_path, monkeypatch, supports_events
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    subscriptions = ((4706, 19), (4708, 8), (4712, 9), (4716, 16))
+    point = (Command(4706, 10), b"\x01")
+    other_point = (Command(4706, 10), b"\x02")
+    delay = (Command(4708, 3), b"\x00")
+    boundary = (Command(4712, 0), b"")
+    corridor = (Command(4706, 0), b"")
+    reverse = (Command(4716, 0), b"")
+    angle = (Command(4716, 2), b"")
+    client.values.update(
+        {
+            (Command(4706, 14), b""): b"\x01",
+            (Command(4708, 0), b"\x00"): b"\x01",
+            delay: U32.pack(600),
+            other_point: U16.pack(120),
+            corridor: b"\x01\x05",
+        }
+    )
+    if supports_events:
+        client.values.update(
+            {(Command(*command), b""): b"" for command in subscriptions}
+        )
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        assert all(
+            client.calls.count((Command(*command), b"")) == 1
+            for command in subscriptions
+        )
+        client.calls.clear()
+        client.values.update(
+            {
+                point: U16.pack(160),
+                other_point: U16.pack(125),
+                delay: U32.pack(660),
+                boundary: U16.pack(320),
+                corridor: b"\x01\x06",
+                reverse: U16.pack(610),
+                angle: U16.pack(100),
+            }
+        )
+        coordinator._async_on_event(Event(4706, 0, b"\x01\x02\x19\x02\x00\x00"))
+        coordinator._async_on_event(Event(4708, 0, b"\x00"))
+        assert coordinator._event_refresh_task is None
+        coordinator._async_on_event(Event(4706, 0, b"\x01\x01\x19\x02\x00\x00\x00"))
+        coordinator._async_on_event(Event(4706, 5, b"\x02"))
+        coordinator._async_on_event(Event(4708, 0, b""))
+        coordinator._async_on_event(Event(4712, 0, bytes(17)))
+        coordinator._async_on_event(Event(4716, 1, bytes(2)))
+        if supports_events:
+            await coordinator._event_refresh_task
+            assert other_point not in client.calls
+            assert angle not in client.calls
+            assert coordinator.data["starting_point_2_distance"] == 120
+            coordinator._async_on_event(Event(4716, 0, bytes(11)))
+            await coordinator._event_refresh_task
+        else:
+            assert coordinator._event_refresh_task is None
+            await coordinator.async_refresh_optional()
+            assert coordinator.data["starting_point_2_distance"] == 125
+        assert coordinator.data["starting_point_1_distance"] == 160
+        assert coordinator.data["station_search_boundary_delay"] == 660
+        assert coordinator.data["drive_past_wire"] == 320
+        assert coordinator.data["boundary_corridor"] == 6
+        assert coordinator.data["reversing_distance"] == 610
+        assert coordinator.data["sector_1_start_angle"] == 100
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("loop_family", "headlight_event"), [(5926, 3), (6050, 4)])
 async def test_accessory_settings_follow_supported_notifications(
     tmp_path, monkeypatch, loop_family, headlight_event

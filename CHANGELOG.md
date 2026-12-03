@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.92.0
+
+- Compatible mowers refresh wired installation settings after Bluetooth notifications. This includes starting points, corridors, charging station search, drive-past-wire distance and departure settings. Firmware without the subscriptions keeps its scheduled refreshes.
+
 ## v0.91.0
 
 - Compatible mowers refresh headlights, ultrasonic sensors, GPS-assisted navigation and FlexiFence as they report changes over Bluetooth.
