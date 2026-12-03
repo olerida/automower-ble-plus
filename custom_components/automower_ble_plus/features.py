@@ -528,6 +528,8 @@ def settings_for_model(
     for search_type, key in enumerate(
         ("boundary", "guide_1", "guide_2", "guide_3", "direct")
     ):
+        if guide_count is not None and guide_count < search_type <= 3:
+            continue
         settings.append(
             Setting(
                 f"station_search_{key}",

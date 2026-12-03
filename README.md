@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.97.2** · Charging station search shows the guide slots supported by the mower.
 - **v0.97.1** · Recognize the Automower 420 G3 build found during hardware checks and omit zero battery-voltage readings.
 - **v0.97** · Check the BLE node version and firmware profile match in the downloaded diagnostics.
 - **v0.96** · Recover sooner when the Bluetooth adapter loses the mower during a command.

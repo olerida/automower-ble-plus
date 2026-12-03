@@ -1,9 +1,25 @@
 """Test the app's firmware matching and legacy model identity checks."""
 
+import pytest
+
+from custom_components.automower_ble_plus.features import settings_for_model
 from custom_components.automower_ble_plus.firmware import (
     FirmwareProfile,
     get_firmware_profile,
 )
+
+
+@pytest.mark.parametrize(
+    ("guide_count", "expected"), [(0, 0), (2, 2), (3, 3), (None, 3)]
+)
+def test_station_search_keeps_only_the_reported_guide_slots(guide_count, expected):
+    settings = {setting.key for setting in settings_for_model((5, 0), guide_count)}
+    assert {"station_search_boundary", "station_search_range"} <= settings
+    assert {key for key in settings if key.startswith("station_search_guide_")} == {
+        f"station_search_guide_{guide}{suffix}"
+        for guide in range(1, expected + 1)
+        for suffix in ("", "_delay")
+    }
 
 
 def test_legacy_profile_requires_the_mower_to_report_the_same_model():

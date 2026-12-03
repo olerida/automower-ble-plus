@@ -656,15 +656,17 @@ async def test_wired_station_search_editor(tmp_path, monkeypatch, outcome):
             (Command(search, 0), b"\x00"): b"\x01",
             (Command(search, 0), b"\x01"): b"\x01",
             (Command(search, 0), b"\x02"): b"\x00",
-            (Command(search, 0), b"\x03"): b"\x00",
+            (Command(search, 0), b"\x03"): b"\x01",
             (Command(search, 0), b"\x04"): U8.pack(outcome != "stale"),
             (enabled, b"\x00"): b"\x01",
             (enabled, b"\x01"): b"\x00",
             (enabled, b"\x02"): b"\x01",
+            (enabled, b"\x03"): b"\x01",
             (enabled, b"\x04"): b"\x01",
             (delay, b"\x00"): U32.pack(660),
             (delay, b"\x01"): U32.pack(240),
             (delay, b"\x02"): U32.pack(600),
+            (delay, b"\x03"): U32.pack(180),
             signal: b"\x01",
         }
     )
@@ -695,6 +697,8 @@ async def test_wired_station_search_editor(tmp_path, monkeypatch, outcome):
             await hass.async_block_till_done()
             coordinator = entry.runtime_data
             await coordinator.async_refresh_optional()
+            assert (Command(search, 0), b"\x03") not in client.calls
+            assert "station_search_guide_3" not in coordinator.data
             options = hass.config_entries.options
             menu = await options.async_init(entry.entry_id)
             assert "station_search" in menu["menu_options"]

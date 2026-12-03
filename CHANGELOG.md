@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.97.2
+
+- Charging station search uses the guide wire count reported by the mower. Extra guide toggles and delays are omitted even if the firmware reports those search slots as available.
+
 ## v0.97.1
 
 - Match the full BLE node version observed on a physical Automower 420 to its G3 model profile.
