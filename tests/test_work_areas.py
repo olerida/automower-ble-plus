@@ -1,5 +1,6 @@
 """Verify indexed work areas and Unicode names over BLE."""
 
+from struct import pack
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -223,6 +224,64 @@ async def test_striping_settings_are_read_and_written_only_for_a_striping_area()
     result = await async_get_area_mowing_settings(client, 12, 0)
     assert not result["editable"]
     assert not result["settings"]
+
+
+@pytest.mark.asyncio
+async def test_stripe_reference_point_uses_signed_local_coordinates_and_mission_id():
+    client = AsyncMock()
+    identity = U32.pack(12)
+    original = {"x_mm": -1400, "y_mm": 800}
+    updated = {"x_mm": 1700, "y_mm": -950}
+    field = "stripe_reference_point"
+    point = (Command(7462, 22), identity)
+    responses = {
+        (Command(5604, 20), b""): b"\x01",
+        (Command(5604, 13), identity): b"\x04",
+        (Command(7462, 0), b""): b"\x01",
+        point: pack("<ii", *original.values()),
+    }
+
+    async def command(operation, payload=b""):
+        if operation == Command(7462, 21):
+            assert payload == identity + pack("<ii", *updated.values())
+            responses[point] = payload[4:]
+            return b""
+        if operation == Command(7462, 23):
+            assert payload == identity
+            responses[point] = bytes(8)
+            return b""
+        if (operation, payload) not in responses:
+            raise CommandRejected(operation, 7)
+        return responses[operation, payload]
+
+    client.command.side_effect = command
+    result = await async_get_area_mowing_settings(client, 12, 0)
+    assert result["settings"][field] == original
+    assert field in result["editable"]
+    with pytest.raises(ValueError, match="reference point changed"):
+        await async_set_area_mowing_setting(
+            client, 12, 0, {field: updated}, expected_value=updated
+        )
+    assert not any(
+        call.args[0] == Command(7462, 21) for call in client.command.await_args_list
+    )
+    verify_context = AsyncMock()
+    await async_set_area_mowing_setting(
+        client,
+        12,
+        0,
+        {field: updated},
+        expected_value=original,
+        confirm_context=verify_context,
+    )
+    verify_context.assert_awaited_once()
+    client.command.assert_awaited_with(*point)
+    await async_set_area_mowing_setting(
+        client, 12, 0, {field: None}, expected_value=updated
+    )
+    client.command.assert_awaited_with(Command(7462, 23), identity)
+    result = await async_get_area_mowing_settings(client, 12, 0)
+    assert result["settings"][field] == {"x_mm": 0, "y_mm": 0}
 
 
 @pytest.mark.asyncio

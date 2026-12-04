@@ -430,6 +430,9 @@ set_work_area_mowing:
           step: 1
           mode: box
           unit_of_measurement: mm
+    stripe_reference_point:
+      selector:
+        object:
     stripe_track_shift:
       selector:
         boolean:

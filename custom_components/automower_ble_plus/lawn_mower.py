@@ -269,7 +269,7 @@ class AutomowerEntity(MowerEntity, LawnMowerEntity):
         feature_id: str,
         expected_checksum: str,
         expected_mission_id: int,
-        expected_value: str | bool | float,
+        expected_value: str | bool | float | dict[str, int],
         change: dict,
         expected_installation_id: int | None = None,
         map_type: str = MapKind.SITE.value,

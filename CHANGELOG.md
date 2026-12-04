@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.104.0
+
+- Automower Maps can edit or reset the stripe reference point on compatible work areas. The editor uses local X and Y coordinates, checks the selected area and verifies coordinates after a write.
+
 ## v0.103.0
 
 - Automower Maps can edit the width and direction of existing striping work areas, along with track shifting and other settings reported by supported firmware. The panel also shows the mower's lines per stripe when available.

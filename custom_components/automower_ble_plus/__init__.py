@@ -33,6 +33,7 @@ from .work_areas import (
     AREA_STRIPING_BOOLEAN_SETTINGS,
     AREA_VISION_PROFILES,
     MAX_MOWING_OVERLAP,
+    STRIPE_REFERENCE_POINT,
     STRIPE_WIDTH_MAX,
     STRIPE_WIDTH_MIN,
 )
@@ -123,6 +124,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         vol.Exclusive("stripe_width", "mowing_change"): _bounded_integer(
             STRIPE_WIDTH_MIN, STRIPE_WIDTH_MAX
         ),
+        vol.Exclusive(STRIPE_REFERENCE_POINT, "mowing_change"): vol.Any(point, None),
         vol.Exclusive("stay_out_mowing_priority", "mowing_change"): vol.In(
             tuple(AREA_STAY_OUT_PRIORITIES.values())
         ),
@@ -261,7 +263,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         "set_map_work_area_mowing": {
             **selected_feature,
             vol.Required("expected_mission_id"): mission,
-            vol.Required("expected_value"): vol.Any(bool, int, float, str),
+            vol.Required("expected_value"): vol.Any(bool, int, float, str, point),
             vol.Required("change"): vol.Schema(
                 {**mowing_change, vol.Exclusive(AREA_NAME, "mowing_change"): cv.string}
             ),

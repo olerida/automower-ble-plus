@@ -43,6 +43,7 @@ const COPY = {
     mowSecondary: "Mow secondary area", startMowing: "Start mowing",
     mowDuration: "Mowing duration", hours: "hours",
     mowingProgress: "Mowing progress", progressUnavailable: "Mowing progress unavailable",
+    resetStripePoint: "Reset reference point",
     mowingHistory: "Times reported by the mower",
     mowingHistoryLabels: {
       last_completed_epoch_seconds: "Last completed cut",
@@ -66,6 +67,7 @@ const COPY = {
       fixed_boundary: "Fixed boundary", raise_height_on_turn: "Raise cutting height on turns",
       mowing_overlap: "Mowing overlap", stay_out_mowing_priority: "Mowing around stay-out zones",
       stripe_width: "Stripe width", stripe_track_shift: "Shift stripe tracks",
+      stripe_reference_point: "Stripe reference point",
       flip_stripe_direction: "Flip direction after half a rotation",
       mirror_stripe_direction: "Mirror stripe direction", lines_per_stripe: "Lines per stripe",
       with_outer_boundary: "With the outer boundary", on_arrival: "On arrival", disabled: "Skip mowing around zones",
@@ -122,6 +124,7 @@ const COPY = {
     mowSecondary: "Segar área secundaria", startMowing: "Empezar a segar",
     mowDuration: "Duración del corte", hours: "horas",
     mowingProgress: "Progreso del corte", progressUnavailable: "Progreso del corte no disponible",
+    resetStripePoint: "Restablecer punto de referencia",
     mowingHistory: "Horas registradas por el cortacésped",
     mowingHistoryLabels: {
       last_completed_epoch_seconds: "Último corte completado",
@@ -145,6 +148,7 @@ const COPY = {
       fixed_boundary: "Límite fijo", raise_height_on_turn: "Elevar la altura de corte al girar",
       mowing_overlap: "Solapamiento de corte", stay_out_mowing_priority: "Corte alrededor de zonas de exclusión",
       stripe_width: "Anchura de franja", stripe_track_shift: "Desplazar las pasadas de las franjas",
+      stripe_reference_point: "Punto de referencia de las franjas",
       flip_stripe_direction: "Invertir la dirección tras media rotación",
       mirror_stripe_direction: "Reflejar la dirección de las franjas", lines_per_stripe: "Pasadas por franja",
       with_outer_boundary: "Con el perímetro exterior", on_arrival: "Al llegar", disabled: "Omitir el corte alrededor de las zonas",
@@ -450,6 +454,7 @@ class AutomowerMaps extends HTMLElement {
             <div id="mowing-fields" hidden>
               <label><span data-text="mowingSetting"></span><select id="mowing-setting"></select></label>
               <label><span id="mowing-value-label"></span><span id="mowing-value"></span></label>
+              <button type="button" id="reset-stripe-point" data-text="resetStripePoint" hidden></button>
             </div>
             <div class="actions" id="mow-timed" hidden>
               <label><span data-text="mowDuration"></span><select id="mow-duration"></select></label>
@@ -555,6 +560,7 @@ class AutomowerMaps extends HTMLElement {
     ui.schedule.addEventListener("click", () => this._openSchedule());
     ui.mowing.addEventListener("click", () => this._openMowing());
     ui["mowing-setting"].addEventListener("change", () => this._renderMowingValue());
+    ui["reset-stripe-point"].addEventListener("click", () => this._saveMowing(true));
     ui["mowing-close"].addEventListener("click", () => ui["mowing-dialog"].close());
     ui["mowing-dialog"].addEventListener("close", () => clearTimeout(this.mowingProgressTimer));
     ui["reset-progress"].addEventListener("click", () => {
@@ -1417,6 +1423,25 @@ class AutomowerMaps extends HTMLElement {
     const key = ui["mowing-setting"].value;
     const { settings, options } = this.mowingSnapshot;
     const value = settings[key];
+    const resetPoint = ui["reset-stripe-point"];
+    resetPoint.hidden = key !== "stripe_reference_point";
+    if (key === "stripe_reference_point") {
+      const inputs = ["x_mm", "y_mm"].map(coordinate => {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.name = coordinate;
+        input.min = -2147483648;
+        input.max = 2147483647;
+        input.step = 1;
+        input.required = true;
+        input.value = String(value[coordinate]);
+        input.setAttribute("aria-label", coordinate === "x_mm" ? "X (mm)" : "Y (mm)");
+        return input;
+      });
+      ui["mowing-value-label"].textContent = "X / Y (mm)";
+      ui["mowing-value"].replaceChildren(...inputs);
+      return;
+    }
     const choices = options?.[key];
     const isBoolean = typeof value === "boolean";
     const field = document.createElement(choices || isBoolean ? "select" : "input");
@@ -1460,7 +1485,7 @@ class AutomowerMaps extends HTMLElement {
     ui["mowing-value"].replaceChildren(field);
   }
 
-  async _saveMowing() {
+  async _saveMowing(resetStripePoint = false) {
     if (this.busy) return;
     const ui = this.ui;
     const key = ui["mowing-setting"].value;
@@ -1468,9 +1493,17 @@ class AutomowerMaps extends HTMLElement {
     if (!snapshot.editable.includes(key)) return;
     const field = ui["mowing-value"].firstElementChild;
     const expected = snapshot.settings[key];
-    const value = typeof expected === "boolean" ? field.value === "true"
-      : typeof expected === "number" ? field.valueAsNumber : key === "area_name" ? field.value.trim() : field.value;
-    if (value === expected) return;
+    let value;
+    if (key === "stripe_reference_point") {
+      value = resetStripePoint ? null : Object.fromEntries(
+        [...ui["mowing-value"].children].map(input => [input.name, input.valueAsNumber])
+      );
+      if (value && value.x_mm === expected.x_mm && value.y_mm === expected.y_mm) return;
+    } else {
+      value = typeof expected === "boolean" ? field.value === "true"
+        : typeof expected === "number" ? field.valueAsNumber : key === "area_name" ? field.value.trim() : field.value;
+      if (value === expected) return;
+    }
     const note = ui["mowing-result"];
     const controls = ui["mowing-form"].elements;
     this.busy = true;

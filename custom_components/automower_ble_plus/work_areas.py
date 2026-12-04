@@ -62,6 +62,11 @@ STRIPE_WIDTH_MAX = 8000
 _SYSTEMATIC_AVAILABLE = Reading(Command(5582, 0), U8)
 _STRIPING_AVAILABLE = Reading(Command(7462, 0), U8)
 _STRIPING_MISSION = 4
+STRIPE_REFERENCE_POINT = "stripe_reference_point"
+_STRIPE_POINT = Struct("<ii")
+_GET_STRIPE_POINT = Command(7462, 22)
+_SET_STRIPE_POINT = Command(7462, 21)
+_RESET_STRIPE_POINT = Command(7462, 23)
 _MOWING_PATTERNS = {1: "random", 2: "systematic"}
 _PATTERN_TYPE_SET = Command(5604, 17)
 _PRESET_SHIFTS = {"parallel": 0, "checkerboard": 900, "triangle": 600}
@@ -773,7 +778,64 @@ async def async_get_area_mowing_settings(
             )
         if _AREA_PATTERN_PRESET_KEY in settings:
             editable.append(_AREA_PATTERN_PRESET_KEY)
+    if (
+        "stripe_width" in fields
+        and (point := await _async_read_stripe_point(client, identity)) is not None
+    ):
+        settings[STRIPE_REFERENCE_POINT] = point
+        editable.append(STRIPE_REFERENCE_POINT)
     return {"mission_id": mission_id, "settings": settings, "editable": editable}
+
+
+async def _async_read_stripe_point(
+    client: AutomowerClient, identity: bytes
+) -> dict[str, int] | None:
+    try:
+        payload = await client.command(_GET_STRIPE_POINT, identity)
+    except CommandRejected as err:
+        if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
+            return None
+        raise
+    if len(payload) != _STRIPE_POINT.size:
+        return None
+    x_mm, y_mm = _STRIPE_POINT.unpack(payload)
+    return {"x_mm": x_mm, "y_mm": y_mm}
+
+
+async def _async_set_stripe_point(
+    client: AutomowerClient,
+    identity: bytes,
+    value: dict[str, int] | None,
+    expected: str | bool | float | dict[str, int] | None,
+    confirm_context: Callable[[], Awaitable[None]] | None,
+) -> None:
+    current = await _async_read_stripe_point(client, identity)
+    if current is None:
+        raise ValueError("This work area did not report a stripe reference point")
+    if expected is not None and current != expected:
+        raise ValueError(
+            "The stripe reference point changed. Read it again before saving"
+        )
+    if value == current:
+        return
+    payload = identity
+    command = _RESET_STRIPE_POINT
+    if value is not None:
+        if (
+            not isinstance(value, dict)
+            or value.keys() != current.keys()
+            or any(type(coordinate) is not int for coordinate in value.values())
+        ):
+            raise ValueError("Enter signed X and Y coordinates in millimetres")
+        payload += _STRIPE_POINT.pack(value["x_mm"], value["y_mm"])
+        command = _SET_STRIPE_POINT
+    if confirm_context is not None:
+        await confirm_context()
+    await client.command(command, payload)
+    if value is not None and await _async_read_stripe_point(client, identity) != value:
+        raise ValueError(
+            "The mower returned a different stripe reference point after writing"
+        )
 
 
 def area_mowing_options(editable: list[str]) -> dict[str, list[str]]:
@@ -790,7 +852,7 @@ async def async_set_area_mowing_setting(
     height_max: int,
     changes: dict,
     *,
-    expected_value: str | bool | float | None = None,
+    expected_value: str | bool | float | dict[str, int] | None = None,
     confirm_context: Callable[[], Awaitable[None]] | None = None,
     pattern_presets: bool = False,
 ) -> None:
@@ -809,6 +871,11 @@ async def async_set_area_mowing_setting(
         )
         return
     fields = await _async_area_mowing_fields(client, identity, height_max, key)
+    if key == STRIPE_REFERENCE_POINT and "stripe_width" in fields:
+        await _async_set_stripe_point(
+            client, identity, value, expected_value, confirm_context
+        )
+        return
     if key not in fields or (setter := fields[key][1]) is None:
         raise ValueError(f"This work area does not support changing {key}")
     reader, _ = fields[key]

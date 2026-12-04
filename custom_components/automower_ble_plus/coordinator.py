@@ -3667,7 +3667,7 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
         *,
         kind: MapKind,
         expected_mission_id: int | None = None,
-        expected_value: str | bool | float | None = None,
+        expected_value: str | bool | float | dict[str, int] | None = None,
         change: dict | None = None,
     ) -> dict:
         """Read or change a single setting of a verified mapped work area."""

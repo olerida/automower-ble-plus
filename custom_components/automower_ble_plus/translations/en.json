@@ -1715,6 +1715,7 @@
         "raise_height_on_turn": {"name": "Raise cutting height on turns"},
         "mowing_overlap": {"name": "Mowing overlap", "description": "Overlap between adjacent passes, in millimetres."},
         "stripe_width": {"name": "Stripe width"},
+        "stripe_reference_point": {"name": "Stripe reference point", "description": "Set the local x_mm and y_mm coordinates or use null to reset the point."},
         "stripe_track_shift": {"name": "Shift stripe tracks"},
         "flip_stripe_direction": {"name": "Flip direction after half a rotation"},
         "mirror_stripe_direction": {"name": "Mirror stripe direction"},
