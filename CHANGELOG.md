@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.105.1
+
+- Streamline the Marketplace description and disclose AI-assisted development.
+
 ## v0.105.0
 
 - Automower Maps can switch a work area's pattern to striping and back to a supported pattern. The selector checks live Bluetooth capabilities and verifies the saved pattern.
