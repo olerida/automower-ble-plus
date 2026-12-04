@@ -380,6 +380,7 @@ set_work_area_mowing:
           options:
             - random
             - systematic
+            - striping
     mowing_pattern_preset:
       selector:
         select:

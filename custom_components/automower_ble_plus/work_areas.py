@@ -68,6 +68,8 @@ _GET_STRIPE_POINT = Command(7462, 22)
 _SET_STRIPE_POINT = Command(7462, 21)
 _RESET_STRIPE_POINT = Command(7462, 23)
 _MOWING_PATTERNS = {1: "random", 2: "systematic"}
+_PATTERN_TYPES = {**_MOWING_PATTERNS, _STRIPING_MISSION: "striping"}
+AREA_PATTERN_TYPES = tuple(_PATTERN_TYPES.values())
 _PATTERN_TYPE_SET = Command(5604, 17)
 _PRESET_SHIFTS = {"parallel": 0, "checkerboard": 900, "triangle": 600}
 _PRESET_NAMES = {shift: name for name, shift in _PRESET_SHIFTS.items()}
@@ -149,7 +151,7 @@ AREA_VISION_PROFILES = {
 }
 _VISION_PROFILE_KEY = "vision_obstacle_profile"
 _OPTIONS = {
-    "mowing_pattern": _MOWING_PATTERNS,
+    "mowing_pattern": _PATTERN_TYPES,
     _VISION_PROFILE_KEY: AREA_VISION_PROFILES,
     _PRIORITY_KEY: AREA_PRIORITIES,
     "stay_out_mowing_priority": AREA_STAY_OUT_PRIORITIES,
@@ -633,7 +635,7 @@ async def _async_area_mowing_fields(
     identity: bytes,
     height_max: int,
     requested: str | None = None,
-) -> dict[str, tuple[Reading, Command | None]]:
+) -> tuple[dict[str, tuple[Reading, Command | None]], list[str]]:
     if not await async_work_areas_available(client):
         raise ValueError("This mower reports that work areas are unavailable")
     mission_type = Reading(_TYPE, U8).decode(await client.command(_TYPE, identity))
@@ -641,46 +643,51 @@ async def _async_area_mowing_fields(
     if requested is None or requested == AREA_ENABLED:
         fields[AREA_ENABLED] = (Reading(_ENABLED, U8), _SET_ENABLED)
         if requested is not None:
-            return fields
+            return fields, []
     if requested is None or requested == _PRIORITY_KEY:
         fields[_PRIORITY_KEY] = _PRIORITY
         if requested is not None:
-            return fields
+            return fields, []
     if requested is None or requested in _ASSISTANCE_KEYS:
         fields.update(await _async_area_assistance_fields(client, requested))
         if requested is not None:
-            return fields
+            return fields, []
     if height_max:
         fields.update(_HEIGHT_SETTINGS)
-    if mission_type == _STRIPING_MISSION:
-        try:
-            if (
-                _STRIPING_AVAILABLE.decode(
-                    await client.command(_STRIPING_AVAILABLE.command)
-                )
-                == 1
-            ):
-                fields.update(_STRIPING_SETTINGS)
-        except CommandRejected as err:
-            if not err.unsupported and err.result != ResponseResult.NOT_AVAILABLE:
-                raise
-        return fields
-    if mission_type not in _MOWING_PATTERNS:
-        return fields
-    try:
-        available = _SYSTEMATIC_AVAILABLE.decode(
-            await client.command(_SYSTEMATIC_AVAILABLE.command)
-        )
-    except CommandRejected as err:
-        if not err.unsupported:
-            raise
-        return fields
-    if available == 1:
+    if mission_type not in _PATTERN_TYPES:
+        return fields, []
+    read_patterns = requested is None or requested == "mowing_pattern"
+    striping = (
+        read_patterns or mission_type == _STRIPING_MISSION
+    ) and await _async_mission_pattern_available(client, _STRIPING_AVAILABLE)
+    if mission_type == _STRIPING_MISSION and striping:
+        fields.update(_STRIPING_SETTINGS)
+    systematic = (
+        mission_type != _STRIPING_MISSION or (read_patterns and striping)
+    ) and await _async_mission_pattern_available(client, _SYSTEMATIC_AVAILABLE)
+    choices = []
+    if read_patterns and (systematic or striping):
         fields["mowing_pattern"] = (Reading(_TYPE, U8), _PATTERN_TYPE_SET)
-        if mission_type == 2:
-            fields.update(_SYSTEMATIC_SETTINGS)
-            fields["current_orientation"] = (Reading(Command(5582, 7), I16), None)
-    return fields
+        choices.append("random")
+        if systematic or mission_type == 2:
+            choices.append("systematic")
+        if striping:
+            choices.append("striping")
+    if systematic and mission_type == 2:
+        fields.update(_SYSTEMATIC_SETTINGS)
+        fields["current_orientation"] = (Reading(Command(5582, 7), I16), None)
+    return fields, choices
+
+
+async def _async_mission_pattern_available(
+    client: AutomowerClient, reading: Reading
+) -> bool:
+    try:
+        return reading.decode(await client.command(reading.command)) == 1
+    except CommandRejected as err:
+        if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
+            return False
+        raise
 
 
 async def _async_area_assistance_fields(
@@ -729,7 +736,7 @@ async def async_get_area_mowing_settings(
 ) -> dict:
     """Read the mowing settings supported in a single work area."""
     identity = U32.pack(mission_id)
-    fields = await _async_area_mowing_fields(client, identity, height_max)
+    fields, patterns = await _async_area_mowing_fields(client, identity, height_max)
     settings = {}
     editable = []
     for key, (reader, setter) in fields.items():
@@ -769,7 +776,7 @@ async def async_get_area_mowing_settings(
             editable.append(key)
     if "cutting_height" in settings:
         settings["cutting_height_unit"] = "%" if height_max == 100 else "level"
-    if pattern_presets and "mowing_pattern" in editable:
+    if pattern_presets and "systematic" in patterns and "mowing_pattern" in editable:
         if settings["mowing_pattern"] == "random":
             settings[_AREA_PATTERN_PRESET_KEY] = "random"
         elif "orientation_shift" in editable:
@@ -784,7 +791,12 @@ async def async_get_area_mowing_settings(
     ):
         settings[STRIPE_REFERENCE_POINT] = point
         editable.append(STRIPE_REFERENCE_POINT)
-    return {"mission_id": mission_id, "settings": settings, "editable": editable}
+    return {
+        "mission_id": mission_id,
+        "settings": settings,
+        "editable": editable,
+        "options": area_mowing_options(editable, patterns),
+    }
 
 
 async def _async_read_stripe_point(
@@ -838,9 +850,13 @@ async def _async_set_stripe_point(
         )
 
 
-def area_mowing_options(editable: list[str]) -> dict[str, list[str]]:
+def area_mowing_options(
+    editable: list[str], patterns: list[str]
+) -> dict[str, list[str]]:
     """Return the available choices for editable enumerated settings."""
     options = {key: list(_OPTIONS[key].values()) for key in editable if key in _OPTIONS}
+    if "mowing_pattern" in options:
+        options["mowing_pattern"] = patterns
     if _AREA_PATTERN_PRESET_KEY in editable:
         options[_AREA_PATTERN_PRESET_KEY] = list(AREA_PATTERN_PRESETS)
     return options
@@ -870,7 +886,9 @@ async def async_set_area_mowing_setting(
             client, identity, value, expected_value, confirm_context
         )
         return
-    fields = await _async_area_mowing_fields(client, identity, height_max, key)
+    fields, patterns = await _async_area_mowing_fields(
+        client, identity, height_max, key
+    )
     if key == STRIPE_REFERENCE_POINT and "stripe_width" in fields:
         await _async_set_stripe_point(
             client, identity, value, expected_value, confirm_context
@@ -890,7 +908,7 @@ async def async_set_area_mowing_setting(
             (number for number, label in _OPTIONS[key].items() if label == value),
             None,
         )
-        if encoded is None:
+        if encoded is None or (key == "mowing_pattern" and value not in patterns):
             raise ValueError(f"Select a supported option for {key}")
     else:
         encoded = value
@@ -943,8 +961,8 @@ async def _async_set_pattern_preset(
 ) -> None:
     if preset not in AREA_PATTERN_PRESETS:
         raise ValueError("Select a supported mowing pattern preset")
-    fields = await _async_area_mowing_fields(client, identity, 0, "mowing_pattern")
-    if "mowing_pattern" not in fields:
+    _, patterns = await _async_area_mowing_fields(client, identity, 0, "mowing_pattern")
+    if "systematic" not in patterns:
         raise ValueError("This work area does not support systematic mowing")
     reader, setter = _SYSTEMATIC_SETTINGS["orientation_shift"]
     previous_type = U8.unpack(await client.command(_TYPE, identity))[0]

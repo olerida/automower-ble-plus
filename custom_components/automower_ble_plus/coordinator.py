@@ -330,7 +330,6 @@ from .work_areas import (
     AREA_NAME,
     CURRENT_MISSION,
     WORK_AREA_EVENTS,
-    area_mowing_options,
     async_confirm_linked_area,
     async_confirm_schedulable_area,
     async_create_work_area,
@@ -3757,7 +3756,6 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             return {
                 **result,
                 "name": name,
-                "options": area_mowing_options(result["editable"]),
             }
 
     async def async_write_work_area_mowing(

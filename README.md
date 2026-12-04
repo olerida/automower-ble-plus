@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.105** · Select the striping pattern for a work area when the mower reports support over Bluetooth.
 - **v0.104** · Set or reset the reference point of a compatible striping work area.
 - **v0.103** · Edit stripe width, direction and track behaviour for existing striping work areas on compatible firmware.
 - **v0.102** · View the last completed cut, interruption and scheduled start recorded for a compatible work area.

@@ -28,6 +28,7 @@ from .work_areas import (
     AREA_ENABLED,
     AREA_NAME,
     AREA_PATTERN_PRESETS,
+    AREA_PATTERN_TYPES,
     AREA_PRIORITIES,
     AREA_STAY_OUT_PRIORITIES,
     AREA_STRIPING_BOOLEAN_SETTINGS,
@@ -107,9 +108,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     map_width = _bounded_integer(1, MAX_PATH_WIDTH)
     mowing_change = {
         vol.Exclusive(AREA_ENABLED, "mowing_change"): cv.boolean,
-        vol.Exclusive("mowing_pattern", "mowing_change"): vol.In(
-            ("random", "systematic")
-        ),
+        vol.Exclusive("mowing_pattern", "mowing_change"): vol.In(AREA_PATTERN_TYPES),
         vol.Exclusive("mowing_pattern_preset", "mowing_change"): vol.In(
             AREA_PATTERN_PRESETS
         ),

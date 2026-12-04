@@ -2248,7 +2248,8 @@
     "mowing_pattern": {
       "options": {
         "random": "Aleatorio",
-        "systematic": "Sistemático"
+        "systematic": "Sistemático",
+        "striping": "En franjas"
       }
     },
     "area_vision_profile": {

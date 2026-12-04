@@ -193,12 +193,14 @@ async def test_striping_settings_are_read_and_written_only_for_a_striping_area()
     client.command.side_effect = command
     result = await async_get_area_mowing_settings(client, 12, 0)
     assert result["settings"] == {
+        "mowing_pattern": "striping",
         "stripe_width": 1000,
         "lines_per_stripe": 4,
         "stripe_track_shift": True,
         "orientation": -12.3,
     }
     assert set(result["editable"]) == {
+        "mowing_pattern",
         "stripe_width",
         "stripe_track_shift",
         "orientation",
@@ -222,8 +224,58 @@ async def test_striping_settings_are_read_and_written_only_for_a_striping_area()
     assert client.command.await_args.args == width
     responses[mission_type] = b"\x02"
     result = await async_get_area_mowing_settings(client, 12, 0)
-    assert not result["editable"]
-    assert not result["settings"]
+    assert result["editable"] == ["mowing_pattern"]
+    assert result["settings"] == {"mowing_pattern": "systematic"}
+
+
+@pytest.mark.asyncio
+async def test_pattern_selector_requires_live_striping_support_and_verifies_changes():
+    client = AsyncMock()
+    identity = U32.pack(12)
+    type_get = Command(5604, 13)
+    type_set = Command(5604, 17)
+    availability = Command(7462, 0)
+    responses = {
+        Command(5604, 20): b"\x01",
+        Command(5582, 0): b"\x01",
+        availability: b"\x01",
+        type_get: b"\x01",
+    }
+
+    async def command(operation, payload=b""):
+        if operation == type_set:
+            assert payload[:4] == identity
+            responses[type_get] = payload[4:]
+            return b""
+        if operation not in responses:
+            raise CommandRejected(operation, 7)
+        return responses[operation]
+
+    client.command.side_effect = command
+    result = await async_get_area_mowing_settings(client, 12, 0, pattern_presets=True)
+    assert result["options"]["mowing_pattern"] == ["random", "systematic", "striping"]
+    assert result["settings"]["mowing_pattern_preset"] == "random"
+    await async_set_area_mowing_setting(
+        client, 12, 0, {"mowing_pattern": "striping"}, expected_value="random"
+    )
+    client.command.assert_any_await(type_set, identity + b"\x04")
+    client.command.assert_awaited_with(type_get, identity)
+    result = await async_get_area_mowing_settings(client, 12, 0, pattern_presets=True)
+    assert result["settings"]["mowing_pattern"] == "striping"
+    assert "mowing_pattern_preset" not in result["options"]
+    await async_set_area_mowing_setting(
+        client, 12, 0, {"mowing_pattern": "random"}, expected_value="striping"
+    )
+    client.command.assert_any_await(type_set, identity + b"\x01")
+    responses[availability] = b"\0"
+    result = await async_get_area_mowing_settings(client, 12, 0)
+    assert result["options"]["mowing_pattern"] == ["random", "systematic"]
+    client.command.reset_mock()
+    with pytest.raises(ValueError, match="supported option"):
+        await async_set_area_mowing_setting(
+            client, 12, 0, {"mowing_pattern": "striping"}
+        )
+    assert all(call.args[0] != type_set for call in client.command.await_args_list)
 
 
 @pytest.mark.asyncio

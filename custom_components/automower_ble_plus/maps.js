@@ -60,7 +60,7 @@ const COPY = {
     mowingLabels: {
       area_name: "Work area name",
       area_enabled: "Work area enabled",
-      mowing_pattern: "Mowing pattern", mowing_pattern_preset: "Mowing pattern",
+      mowing_pattern: "Mowing pattern type", mowing_pattern_preset: "Mowing pattern",
       parallel: "Parallel", checkerboard: "Checkerboard", triangle: "Triangle", custom: "Custom direction shift",
       orientation: "Mowing direction", orientation_shift: "Direction shift",
       boundary_mowing: "Perimeter mowing", cutting_height: "Cutting height", priority: "Priority",
@@ -74,7 +74,7 @@ const COPY = {
       vision_positioning: "Vision-assisted positioning", daylight_only: "Mow in daylight only",
       boundary_edge_detection: "Boundary edge detection", obstacle_avoidance: "Obstacle avoidance",
       obstacle_avoidance_at_boundary: "Obstacle avoidance near boundary", vision_obstacle_profile: "Obstacle profile",
-      random: "Random", systematic: "Systematic", lowest: "Lowest", low: "Low", medium: "Medium",
+      random: "Random", systematic: "Systematic", striping: "Striping", lowest: "Lowest", low: "Low", medium: "Medium",
       high: "High", highest: "Highest", default_pro: "Default", risk_objects_only: "Risk objects only",
       residential_garden: "Residential garden",
     },
@@ -141,7 +141,7 @@ const COPY = {
     mowingLabels: {
       area_name: "Nombre del área de trabajo",
       area_enabled: "Área de trabajo activa",
-      mowing_pattern: "Patrón de corte", mowing_pattern_preset: "Patrón de corte",
+      mowing_pattern: "Tipo de patrón de corte", mowing_pattern_preset: "Patrón de corte",
       parallel: "Paralelo", checkerboard: "Cuadrícula", triangle: "Triángulo", custom: "Variación de dirección personalizada",
       orientation: "Dirección de corte", orientation_shift: "Variación de dirección",
       boundary_mowing: "Corte del perímetro", cutting_height: "Altura de corte", priority: "Prioridad",
@@ -155,7 +155,7 @@ const COPY = {
       vision_positioning: "Posicionamiento asistido por visión", daylight_only: "Cortar solo con luz diurna",
       boundary_edge_detection: "Detección del borde", obstacle_avoidance: "Detección de obstáculos",
       obstacle_avoidance_at_boundary: "Detección de obstáculos junto al perímetro", vision_obstacle_profile: "Perfil de obstáculos",
-      random: "Aleatorio", systematic: "Sistemático", lowest: "Mínima", low: "Baja", medium: "Media",
+      random: "Aleatorio", systematic: "Sistemático", striping: "En franjas", lowest: "Mínima", low: "Baja", medium: "Media",
       high: "Alta", highest: "Máxima", default_pro: "Predeterminado", risk_objects_only: "Solo objetos de riesgo",
       residential_garden: "Jardín residencial",
     },
@@ -1316,6 +1316,7 @@ class AutomowerMaps extends HTMLElement {
       ? `${this.copy.mowingLabels.lines_per_stripe} · ${lines}` : "";
     ui["mowing-title"].textContent = `${this.copy.mowingSettings} · ${snapshot.name}`;
     const keys = snapshot.editable.includes("mowing_pattern_preset")
+      && !snapshot.options.mowing_pattern?.includes("striping")
       ? snapshot.editable.filter(key => key !== "mowing_pattern") : snapshot.editable;
     ui["mowing-empty"].hidden = Boolean(keys.length);
     ui["mowing-fields"].hidden = !keys.length;

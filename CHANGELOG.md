@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.105.0
+
+- Automower Maps can switch a work area's pattern to striping and back to a supported pattern. The selector checks live Bluetooth capabilities and verifies the saved pattern.
+
 ## v0.104.0
 
 - Automower Maps can edit or reset the stripe reference point on compatible work areas. The editor uses local X and Y coordinates, checks the selected area and verifies coordinates after a write.
