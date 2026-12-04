@@ -1711,6 +1711,10 @@
           "name": "Corte del perímetro",
           "description": "Activa el corte a lo largo del perímetro del área."
         },
+        "fixed_boundary": {"name": "Límite fijo"},
+        "raise_height_on_turn": {"name": "Elevar la altura de corte al girar"},
+        "mowing_overlap": {"name": "Solapamiento de corte", "description": "Solapamiento entre pasadas contiguas en milímetros."},
+        "stay_out_mowing_priority": {"name": "Corte alrededor de zonas de exclusión"},
         "cutting_height": {
           "name": "Altura de corte",
           "description": "Usa el nivel o el porcentaje devuelto por Leer ajustes de corte del área."
@@ -2165,6 +2169,13 @@
     }
   },
   "selector": {
+    "stay_out_mowing_priority": {
+      "options": {
+        "with_outer_boundary": "Con el perímetro exterior",
+        "on_arrival": "Al llegar",
+        "disabled": "Omitir el corte alrededor de las zonas"
+      }
+    },
     "mower_operation": {
       "options": {
           "resume_schedule": "Reanudar horario",

@@ -57,6 +57,9 @@ const COPY = {
       parallel: "Parallel", checkerboard: "Checkerboard", triangle: "Triangle", custom: "Custom direction shift",
       orientation: "Mowing direction", orientation_shift: "Direction shift",
       boundary_mowing: "Perimeter mowing", cutting_height: "Cutting height", priority: "Priority",
+      fixed_boundary: "Fixed boundary", raise_height_on_turn: "Raise cutting height on turns",
+      mowing_overlap: "Mowing overlap", stay_out_mowing_priority: "Mowing around stay-out zones",
+      with_outer_boundary: "With the outer boundary", on_arrival: "On arrival", disabled: "Skip mowing around zones",
       vision_positioning: "Vision-assisted positioning", daylight_only: "Mow in daylight only",
       boundary_edge_detection: "Boundary edge detection", obstacle_avoidance: "Obstacle avoidance",
       obstacle_avoidance_at_boundary: "Obstacle avoidance near boundary", vision_obstacle_profile: "Obstacle profile",
@@ -124,6 +127,9 @@ const COPY = {
       parallel: "Paralelo", checkerboard: "Cuadrícula", triangle: "Triángulo", custom: "Variación de dirección personalizada",
       orientation: "Dirección de corte", orientation_shift: "Variación de dirección",
       boundary_mowing: "Corte del perímetro", cutting_height: "Altura de corte", priority: "Prioridad",
+      fixed_boundary: "Límite fijo", raise_height_on_turn: "Elevar la altura de corte al girar",
+      mowing_overlap: "Solapamiento de corte", stay_out_mowing_priority: "Corte alrededor de zonas de exclusión",
+      with_outer_boundary: "Con el perímetro exterior", on_arrival: "Al llegar", disabled: "Omitir el corte alrededor de las zonas",
       vision_positioning: "Posicionamiento asistido por visión", daylight_only: "Cortar solo con luz diurna",
       boundary_edge_detection: "Detección del borde", obstacle_avoidance: "Detección de obstáculos",
       obstacle_avoidance_at_boundary: "Detección de obstáculos junto al perímetro", vision_obstacle_profile: "Perfil de obstáculos",
@@ -1391,6 +1397,11 @@ class AutomowerMaps extends HTMLElement {
         field.max = percent ? 100 : 9;
         field.step = 1;
         unit = percent ? "%" : this.copy.level;
+      } else if (key === "mowing_overlap") {
+        field.min = 0;
+        field.max = 100;
+        field.step = 1;
+        unit = "mm";
       } else {
         field.min = -360;
         field.max = 360;

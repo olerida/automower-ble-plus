@@ -408,6 +408,28 @@ set_work_area_mowing:
     boundary_mowing:
       selector:
         boolean:
+    fixed_boundary:
+      selector:
+        boolean:
+    raise_height_on_turn:
+      selector:
+        boolean:
+    mowing_overlap:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          mode: box
+          unit_of_measurement: mm
+    stay_out_mowing_priority:
+      selector:
+        select:
+          translation_key: stay_out_mowing_priority
+          options:
+            - with_outer_boundary
+            - on_arrival
+            - disabled
     cutting_height:
       selector:
         number:

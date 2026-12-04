@@ -1711,6 +1711,10 @@
           "name": "Boundary mowing",
           "description": "Enable cutting along the boundary of the work area."
         },
+        "fixed_boundary": {"name": "Fixed boundary"},
+        "raise_height_on_turn": {"name": "Raise cutting height on turns"},
+        "mowing_overlap": {"name": "Mowing overlap", "description": "Overlap between adjacent passes, in millimetres."},
+        "stay_out_mowing_priority": {"name": "Mowing around stay-out zones"},
         "cutting_height": {
           "name": "Cutting height",
           "description": "Use the level or percentage reported by Read work area mowing settings."
@@ -2165,6 +2169,13 @@
     }
   },
   "selector": {
+    "stay_out_mowing_priority": {
+      "options": {
+        "with_outer_boundary": "With the outer boundary",
+        "on_arrival": "On arrival",
+        "disabled": "Skip mowing around zones"
+      }
+    },
     "mower_operation": {
       "options": {
           "resume_schedule": "Resume schedule",

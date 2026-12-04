@@ -29,7 +29,9 @@ from .work_areas import (
     AREA_NAME,
     AREA_PATTERN_PRESETS,
     AREA_PRIORITIES,
+    AREA_STAY_OUT_PRIORITIES,
     AREA_VISION_PROFILES,
+    MAX_MOWING_OVERLAP,
 )
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -110,6 +112,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         vol.Exclusive("orientation", "mowing_change"): angle,
         vol.Exclusive("orientation_shift", "mowing_change"): angle,
         vol.Exclusive("boundary_mowing", "mowing_change"): cv.boolean,
+        vol.Exclusive("fixed_boundary", "mowing_change"): cv.boolean,
+        vol.Exclusive("raise_height_on_turn", "mowing_change"): cv.boolean,
+        vol.Exclusive("mowing_overlap", "mowing_change"): _bounded_integer(
+            0, MAX_MOWING_OVERLAP
+        ),
+        vol.Exclusive("stay_out_mowing_priority", "mowing_change"): vol.In(
+            tuple(AREA_STAY_OUT_PRIORITIES.values())
+        ),
         vol.Exclusive("cutting_height", "mowing_change"): _bounded_integer(0, 100),
         vol.Exclusive("use_global_cutting_height", "mowing_change"): cv.boolean,
         vol.Exclusive("vision_obstacle_profile", "mowing_change"): vol.In(

@@ -94,6 +94,10 @@ async def test_mowing_settings_include_only_successfully_read_area_controls():
         (Command(5582, 0), b""): b"\x01",
         (Command(5582, 3), identity): I16.pack(-455),
         (Command(5582, 7), identity): I16.pack(905),
+        (Command(5582, 13), identity): b"\x01",
+        (Command(5582, 15), identity): b"\x65",
+        (Command(5582, 17), identity): b"\x00",
+        (Command(5582, 25), identity): b"\x01",
     }
 
     async def reply(command, payload=b""):
@@ -111,13 +115,51 @@ async def test_mowing_settings_include_only_successfully_read_area_controls():
         "mowing_pattern": "systematic",
         "orientation": -45.5,
         "current_orientation": 90.5,
+        "fixed_boundary": True,
+        "raise_height_on_turn": False,
+        "stay_out_mowing_priority": "on_arrival",
     }
     assert set(result["editable"]) == {
         "cutting_height",
         "use_global_cutting_height",
         "mowing_pattern",
         "orientation",
+        "fixed_boundary",
+        "raise_height_on_turn",
+        "stay_out_mowing_priority",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("key", "read", "previous", "value", "encoded"),
+    [
+        ("fixed_boundary", 13, False, True, 1),
+        ("mowing_overlap", 15, 0, 100, 100),
+        ("raise_height_on_turn", 17, False, True, 1),
+        ("stay_out_mowing_priority", 25, "with_outer_boundary", "disabled", 2),
+    ],
+)
+async def test_systematic_area_controls_use_the_target_area_and_verified_readback(
+    key, read, previous, value, encoded
+):
+    client = AsyncMock()
+    identity = U32.pack(12)
+    client.command.side_effect = [
+        b"\x01",
+        b"\x02",
+        b"\x01",
+        b"\x00",
+        b"",
+        bytes([encoded]),
+    ]
+    await async_set_area_mowing_setting(
+        client, 12, 0, {key: value}, expected_value=previous
+    )
+    client.command.assert_any_await(
+        Command(5582, read - 1), identity + bytes([encoded])
+    )
+    client.command.assert_awaited_with(Command(5582, read), identity)
 
 
 @pytest.mark.asyncio

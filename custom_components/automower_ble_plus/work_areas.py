@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from math import isclose
+from struct import Struct
 from struct import error as StructError
 
 from automower_ble.protocol import ResponseResult
@@ -53,6 +54,8 @@ _WORK_AREA_STATUS = {
 _PRIORITY_KEY = "priority"
 _PRIORITY = (Reading(Command(5604, 71), U8), Command(5604, 72))
 AREA_PRIORITIES = {0: "lowest", 1: "low", 2: "medium", 3: "high", 4: "highest"}
+AREA_STAY_OUT_PRIORITIES = {0: "with_outer_boundary", 1: "on_arrival", 2: "disabled"}
+MAX_MOWING_OVERLAP = 100
 _SYSTEMATIC_AVAILABLE = Reading(Command(5582, 0), U8)
 _MOWING_PATTERNS = {1: "random", 2: "systematic"}
 _PATTERN_TYPE_SET = Command(5604, 17)
@@ -64,6 +67,13 @@ _SYSTEMATIC_SETTINGS = {
     "orientation": (Reading(Command(5582, 3), I16), Command(5582, 4)),
     "orientation_shift": (Reading(Command(5582, 5), I16), Command(5582, 6)),
     "boundary_mowing": (Reading(Command(5582, 10), U8), Command(5582, 9)),
+    "fixed_boundary": (Reading(Command(5582, 13), U8), Command(5582, 12)),
+    "mowing_overlap": (Reading(Command(5582, 15), U8), Command(5582, 14)),
+    "raise_height_on_turn": (Reading(Command(5582, 17), U8), Command(5582, 16)),
+    "stay_out_mowing_priority": (
+        Reading(Command(5582, 25), Struct("<b")),
+        Command(5582, 24),
+    ),
 }
 _HEIGHT_SETTINGS = {
     "cutting_height": (Reading(Command(5604, 9), U8), Command(5604, 10)),
@@ -107,11 +117,14 @@ _OPTIONS = {
     "mowing_pattern": _MOWING_PATTERNS,
     _VISION_PROFILE_KEY: AREA_VISION_PROFILES,
     _PRIORITY_KEY: AREA_PRIORITIES,
+    "stay_out_mowing_priority": AREA_STAY_OUT_PRIORITIES,
 }
 _ASSISTANCE_KEYS = {*AREA_ASSISTANCE_BOOLEAN_SETTINGS, _VISION_PROFILE_KEY}
 _BOOLEAN_SETTINGS = {
     AREA_ENABLED,
     "boundary_mowing",
+    "fixed_boundary",
+    "raise_height_on_turn",
     "use_global_cutting_height",
     *AREA_ASSISTANCE_BOOLEAN_SETTINGS,
 }
@@ -663,7 +676,8 @@ async def async_get_area_mowing_settings(
             value = reader.decode(await client.command(reader.command, identity))
         except CommandRejected as err:
             if err.unsupported or (
-                key == AREA_ENABLED and err.result == ResponseResult.NOT_AVAILABLE
+                (key == AREA_ENABLED or key in _SYSTEMATIC_SETTINGS)
+                and err.result == ResponseResult.NOT_AVAILABLE
             ):
                 continue
             raise
@@ -678,6 +692,8 @@ async def async_get_area_mowing_settings(
             if value not in options:
                 continue
             settings[key] = options[value]
+        elif key == "mowing_overlap" and value > MAX_MOWING_OVERLAP:
+            continue
         else:
             settings[key] = value
         if setter is not None:
@@ -751,9 +767,17 @@ async def async_set_area_mowing_setting(
             minimum = 0 if height_max == 100 else 1
             if not minimum <= value <= height_max:
                 raise ValueError("The cutting height is outside the firmware range")
+        elif key == "mowing_overlap" and (
+            type(value) is not int or not 0 <= value <= MAX_MOWING_OVERLAP
+        ):
+            raise ValueError(
+                "Mowing overlap must be a whole number between 0 and 100 mm"
+            )
     current = reader.decode(await client.command(reader.command, identity))
-    if (key in _BOOLEAN_SETTINGS and current not in (0, 1)) or (
-        key in _OPTIONS and current not in _OPTIONS[key]
+    if (
+        (key in _BOOLEAN_SETTINGS and current not in (0, 1))
+        or (key in _OPTIONS and current not in _OPTIONS[key])
+        or (key == "mowing_overlap" and current > MAX_MOWING_OVERLAP)
     ):
         raise ValueError(f"The mower did not report a supported value for {key}")
     if expected_value is not None:

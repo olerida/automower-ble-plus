@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.101.0
+
+- Automower Maps exposes additional settings for compatible systematic work areas. Set a fixed boundary, mowing overlap, cutting-height adjustment on turns and when to mow around stay-out zones. The integration checks the selected area and verifies the stored value over Bluetooth.
+
 ## v0.100.0
 
 - Compatible mowers expose switches for **Fairway cutting**, **Leaf mulching** and **Dew removal**. Home Assistant checks each mode's availability, verifies the saved setting and refreshes the switch when the mower sends a Bluetooth notification.
