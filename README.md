@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.99** · Check the signal strength Home Assistant receives from the mower's Bluetooth advertisements.
 - **v0.98** · View the mower's reported power mode, including startup, standby and shutdown.
 - **v0.97.2** · Charging station search shows the guide slots supported by the mower.
 - **v0.97.1** · Recognize the Automower 420 G3 build found during hardware checks and omit zero battery-voltage readings.
@@ -185,6 +186,8 @@ Compatible mowers also expose spiral cutting and its intensity, along with any t
 The Automower 420 is the reference model. Automated tests reproduce pairing and capability detection with a simulated mower. A physical Automower 420 has also been checked in Home Assistant for Bluetooth connectivity and read-only detection of model-specific settings. The [BLE protocol inventory](docs/ble.md) documents what was verified.
 
 Download diagnostics from the integration menu in Home Assistant to check the mower's BLE node version, whether it matches the firmware catalogue and which settings the mower reported.
+
+Enable the optional **Bluetooth signal strength** diagnostic entity to see the last advertisement signal from a connectable Home Assistant scanner or Bluetooth proxy. It can report a signal while the mower's control connection is closed, and goes unavailable when Home Assistant no longer sees the mower. [Home Assistant Bluetooth documentation](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 
 This community integration uses AutoMower-BLE for pairing and Bluetooth channel setup. [AutoMower-BLE project](https://github.com/alistair23/AutoMower-BLE)
 

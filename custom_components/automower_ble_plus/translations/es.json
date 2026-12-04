@@ -915,6 +915,9 @@
       "wifi_signal_strength": {
         "name": "Intensidad de señal Wi-Fi"
       },
+      "bluetooth_signal_strength": {
+        "name": "Intensidad de la señal Bluetooth"
+      },
       "battery": {
         "name": "Batería"
       },

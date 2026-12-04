@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from automower_ble.protocol import ModeOfOperation, MowerActivity, MowerState
+from homeassistant.components import bluetooth
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -199,6 +200,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MowerEntry, add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Expose supported telemetry as typed Home Assistant sensors."""
+    add_entities([BluetoothSignalSensor(entry.runtime_data)])
     writable = {setting.key for setting in entry.runtime_data.settings}
     if not entry.runtime_data.can_set_global_height_mm:
         async_add_detected(
@@ -276,6 +278,38 @@ class GlobalCuttingHeightSensor(MowerGlobalHeightEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_native_unit_of_measurement = UnitOfLength.MILLIMETERS
+
+
+class BluetoothSignalSensor(SensorEntity):
+    """Report the mower advertisement seen by a connectable Bluetooth scanner."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "bluetooth_signal_strength"
+    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+    _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+    _attr_state_class = _MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_available = False
+    key = "bluetooth_signal_strength"
+
+    def __init__(self, coordinator: MowerCoordinator) -> None:
+        self._address = coordinator.address
+        self._attr_unique_id = f"{self._address}_{self.key}"
+        self._attr_device_info = coordinator.device_info
+
+    async def async_update(self) -> None:
+        info = bluetooth.async_last_service_info(self.hass, self._address)
+        if (
+            info is not None
+            and -127 <= info.rssi < 0
+            and bluetooth.async_address_present(self.hass, self._address)
+        ):
+            self._attr_native_value = info.rssi
+            self._attr_available = True
+        else:
+            self._attr_native_value = None
+            self._attr_available = False
 
 
 class AutomowerSensor(MowerValueEntity, SensorEntity):

@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.99.0
+
+- The optional **Bluetooth signal strength** sensor shows the mower's advertisement signal in dBm from a connectable Home Assistant scanner. It reads the shared Bluetooth cache and works independently of the mower's control connection.
+
 ## v0.98.0
 
 - The **Mower power mode** diagnostic sensor reports power startup, active, standby, shutdown and transitions when the mower supplies a valid Bluetooth reading. It is independent of the mowing activity sensor.

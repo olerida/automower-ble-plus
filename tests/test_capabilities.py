@@ -1282,6 +1282,48 @@ async def test_estimated_end_of_charge_tracks_live_remaining_time(
 
 
 @pytest.mark.asyncio
+async def test_bluetooth_signal_reports_advertisements_independently_of_gatt(
+    tmp_path, monkeypatch
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    coordinator = MowerCoordinator(hass, entry)
+    coordinator.client = FakeAutomower420()
+    await coordinator._async_setup()
+    signal = sensor.BluetoothSignalSensor(coordinator)
+    signal.hass = hass
+    info = AsyncMock()
+    last_info = SimpleNamespace(rssi=-68)
+    present = True
+
+    def last_advertisement(hass_arg, address):
+        assert hass_arg is hass and address == coordinator.address
+        return last_info
+
+    monkeypatch.setattr(sensor.bluetooth, "async_last_service_info", last_advertisement)
+    monkeypatch.setattr(sensor.bluetooth, "async_address_present", lambda *_: present)
+    monkeypatch.setattr(coordinator.client, "is_connected", lambda: False)
+    monkeypatch.setattr(coordinator.client, "command", info)
+    assert not signal.entity_registry_enabled_default
+    await signal.async_update()
+    assert signal.available and signal.native_value == -68
+
+    present = False
+    await signal.async_update()
+    assert not signal.available and signal.native_value is None
+
+    present = True
+    last_info.rssi = 127
+    await signal.async_update()
+    assert not signal.available
+    last_info.rssi = -47
+    await signal.async_update()
+    assert signal.available and signal.native_value == -47
+    info.assert_not_called()
+    await coordinator.async_shutdown()
+
+
+@pytest.mark.asyncio
 async def test_mower_power_mode_only_exposes_recognized_values(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     entry = _entry()
