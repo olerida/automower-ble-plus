@@ -13,6 +13,7 @@ from .features import (
     I16,
     IS_DAYLIGHT,
     U8,
+    U16,
     U32,
     VISION_OBSTACLE_AVOIDANCE_AVAILABLE,
     VISION_POSITIONING_AVAILABLE,
@@ -56,7 +57,11 @@ _PRIORITY = (Reading(Command(5604, 71), U8), Command(5604, 72))
 AREA_PRIORITIES = {0: "lowest", 1: "low", 2: "medium", 3: "high", 4: "highest"}
 AREA_STAY_OUT_PRIORITIES = {0: "with_outer_boundary", 1: "on_arrival", 2: "disabled"}
 MAX_MOWING_OVERLAP = 100
+STRIPE_WIDTH_MIN = 100
+STRIPE_WIDTH_MAX = 8000
 _SYSTEMATIC_AVAILABLE = Reading(Command(5582, 0), U8)
+_STRIPING_AVAILABLE = Reading(Command(7462, 0), U8)
+_STRIPING_MISSION = 4
 _MOWING_PATTERNS = {1: "random", 2: "systematic"}
 _PATTERN_TYPE_SET = Command(5604, 17)
 _PRESET_SHIFTS = {"parallel": 0, "checkerboard": 900, "triangle": 600}
@@ -74,6 +79,31 @@ _SYSTEMATIC_SETTINGS = {
         Reading(Command(5582, 25), Struct("<b")),
         Command(5582, 24),
     ),
+}
+AREA_STRIPING_BOOLEAN_SETTINGS = (
+    "stripe_track_shift",
+    "flip_stripe_direction",
+    "mirror_stripe_direction",
+)
+_STRIPING_SETTINGS = {
+    "orientation": (Reading(Command(7462, 6), I16), Command(7462, 5)),
+    "orientation_shift": (Reading(Command(7462, 8), I16), Command(7462, 7)),
+    "current_orientation": (Reading(Command(7462, 9), I16), None),
+    "fixed_boundary": (Reading(Command(7462, 11), U8), Command(7462, 10)),
+    "raise_height_on_turn": (Reading(Command(7462, 13), U8), Command(7462, 12)),
+    "stay_out_mowing_priority": (
+        Reading(Command(7462, 15), Struct("<b")),
+        Command(7462, 14),
+    ),
+    "stripe_track_shift": (Reading(Command(7462, 17), U8), Command(7462, 16)),
+    "lines_per_stripe": (Reading(Command(7462, 18), U8), None),
+    "stripe_width": (Reading(Command(7462, 20), U16), Command(7462, 19)),
+    "flip_stripe_direction": (Reading(Command(7462, 25), U8), Command(7462, 24)),
+    "mirror_stripe_direction": (Reading(Command(7462, 27), U8), Command(7462, 26)),
+}
+_DISTANCE_RANGES = {
+    "mowing_overlap": (0, MAX_MOWING_OVERLAP),
+    "stripe_width": (STRIPE_WIDTH_MIN, STRIPE_WIDTH_MAX),
 }
 _HEIGHT_SETTINGS = {
     "cutting_height": (Reading(Command(5604, 9), U8), Command(5604, 10)),
@@ -127,6 +157,7 @@ _BOOLEAN_SETTINGS = {
     "raise_height_on_turn",
     "use_global_cutting_height",
     *AREA_ASSISTANCE_BOOLEAN_SETTINGS,
+    *AREA_STRIPING_BOOLEAN_SETTINGS,
 }
 _ANGLE_SETTINGS = {"orientation", "orientation_shift", "current_orientation"}
 
@@ -616,6 +647,19 @@ async def _async_area_mowing_fields(
             return fields
     if height_max:
         fields.update(_HEIGHT_SETTINGS)
+    if mission_type == _STRIPING_MISSION:
+        try:
+            if (
+                _STRIPING_AVAILABLE.decode(
+                    await client.command(_STRIPING_AVAILABLE.command)
+                )
+                == 1
+            ):
+                fields.update(_STRIPING_SETTINGS)
+        except CommandRejected as err:
+            if not err.unsupported and err.result != ResponseResult.NOT_AVAILABLE:
+                raise
+        return fields
     if mission_type not in _MOWING_PATTERNS:
         return fields
     try:
@@ -688,7 +732,11 @@ async def async_get_area_mowing_settings(
             value = reader.decode(await client.command(reader.command, identity))
         except CommandRejected as err:
             if err.unsupported or (
-                (key == AREA_ENABLED or key in _SYSTEMATIC_SETTINGS)
+                (
+                    key == AREA_ENABLED
+                    or key in _SYSTEMATIC_SETTINGS
+                    or key in _STRIPING_SETTINGS
+                )
                 and err.result == ResponseResult.NOT_AVAILABLE
             ):
                 continue
@@ -704,9 +752,13 @@ async def async_get_area_mowing_settings(
             if value not in options:
                 continue
             settings[key] = options[value]
-        elif key == "mowing_overlap" and value > MAX_MOWING_OVERLAP:
-            continue
         else:
+            if (limits := _DISTANCE_RANGES.get(key)) and not limits[
+                0
+            ] <= value <= limits[1]:
+                continue
+            if key == "lines_per_stripe" and not 1 <= value <= 40:
+                continue
             settings[key] = value
         if setter is not None:
             editable.append(key)
@@ -779,17 +831,18 @@ async def async_set_area_mowing_setting(
             minimum = 0 if height_max == 100 else 1
             if not minimum <= value <= height_max:
                 raise ValueError("The cutting height is outside the firmware range")
-        elif key == "mowing_overlap" and (
-            type(value) is not int or not 0 <= value <= MAX_MOWING_OVERLAP
+        elif (limits := _DISTANCE_RANGES.get(key)) and (
+            type(value) is not int or not limits[0] <= value <= limits[1]
         ):
             raise ValueError(
-                "Mowing overlap must be a whole number between 0 and 100 mm"
+                f"{key} must be a whole number between {limits[0]} and {limits[1]} mm"
             )
     current = reader.decode(await client.command(reader.command, identity))
+    limits = _DISTANCE_RANGES.get(key)
     if (
         (key in _BOOLEAN_SETTINGS and current not in (0, 1))
         or (key in _OPTIONS and current not in _OPTIONS[key])
-        or (key == "mowing_overlap" and current > MAX_MOWING_OVERLAP)
+        or (limits is not None and not limits[0] <= current <= limits[1])
     ):
         raise ValueError(f"The mower did not report a supported value for {key}")
     if expected_value is not None:

@@ -65,6 +65,9 @@ const COPY = {
       boundary_mowing: "Perimeter mowing", cutting_height: "Cutting height", priority: "Priority",
       fixed_boundary: "Fixed boundary", raise_height_on_turn: "Raise cutting height on turns",
       mowing_overlap: "Mowing overlap", stay_out_mowing_priority: "Mowing around stay-out zones",
+      stripe_width: "Stripe width", stripe_track_shift: "Shift stripe tracks",
+      flip_stripe_direction: "Flip direction after half a rotation",
+      mirror_stripe_direction: "Mirror stripe direction", lines_per_stripe: "Lines per stripe",
       with_outer_boundary: "With the outer boundary", on_arrival: "On arrival", disabled: "Skip mowing around zones",
       vision_positioning: "Vision-assisted positioning", daylight_only: "Mow in daylight only",
       boundary_edge_detection: "Boundary edge detection", obstacle_avoidance: "Obstacle avoidance",
@@ -141,6 +144,9 @@ const COPY = {
       boundary_mowing: "Corte del perímetro", cutting_height: "Altura de corte", priority: "Prioridad",
       fixed_boundary: "Límite fijo", raise_height_on_turn: "Elevar la altura de corte al girar",
       mowing_overlap: "Solapamiento de corte", stay_out_mowing_priority: "Corte alrededor de zonas de exclusión",
+      stripe_width: "Anchura de franja", stripe_track_shift: "Desplazar las pasadas de las franjas",
+      flip_stripe_direction: "Invertir la dirección tras media rotación",
+      mirror_stripe_direction: "Reflejar la dirección de las franjas", lines_per_stripe: "Pasadas por franja",
       with_outer_boundary: "Con el perímetro exterior", on_arrival: "Al llegar", disabled: "Omitir el corte alrededor de las zonas",
       vision_positioning: "Posicionamiento asistido por visión", daylight_only: "Cortar solo con luz diurna",
       boundary_edge_detection: "Detección del borde", obstacle_avoidance: "Detección de obstáculos",
@@ -439,6 +445,7 @@ class AutomowerMaps extends HTMLElement {
               <h3 id="mowing-history-title" data-text="mowingHistory"></h3>
               <dl id="mowing-history-values"></dl>
             </section>
+            <p id="mowing-stripe-lines" hidden></p>
             <p id="mowing-empty" data-text="mowingEmpty" hidden></p>
             <div id="mowing-fields" hidden>
               <label><span data-text="mowingSetting"></span><select id="mowing-setting"></select></label>
@@ -1297,6 +1304,10 @@ class AutomowerMaps extends HTMLElement {
     ui["mowing-progress"].hidden = !Number.isInteger(snapshot.progress_percent);
     this._showMowingProgress(snapshot.progress_percent);
     this._showMowingHistory(snapshot.history);
+    const lines = snapshot.settings.lines_per_stripe;
+    ui["mowing-stripe-lines"].hidden = !Number.isInteger(lines);
+    ui["mowing-stripe-lines"].textContent = Number.isInteger(lines)
+      ? `${this.copy.mowingLabels.lines_per_stripe} · ${lines}` : "";
     ui["mowing-title"].textContent = `${this.copy.mowingSettings} · ${snapshot.name}`;
     const keys = snapshot.editable.includes("mowing_pattern_preset")
       ? snapshot.editable.filter(key => key !== "mowing_pattern") : snapshot.editable;
@@ -1432,9 +1443,9 @@ class AutomowerMaps extends HTMLElement {
         field.max = percent ? 100 : 9;
         field.step = 1;
         unit = percent ? "%" : this.copy.level;
-      } else if (key === "mowing_overlap") {
-        field.min = 0;
-        field.max = 100;
+      } else if (key === "mowing_overlap" || key === "stripe_width") {
+        field.min = key === "stripe_width" ? 100 : 0;
+        field.max = key === "stripe_width" ? 8000 : 100;
         field.step = 1;
         unit = "mm";
       } else {

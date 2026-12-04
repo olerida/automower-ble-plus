@@ -1714,6 +1714,10 @@
         "fixed_boundary": {"name": "Fixed boundary"},
         "raise_height_on_turn": {"name": "Raise cutting height on turns"},
         "mowing_overlap": {"name": "Mowing overlap", "description": "Overlap between adjacent passes, in millimetres."},
+        "stripe_width": {"name": "Stripe width"},
+        "stripe_track_shift": {"name": "Shift stripe tracks"},
+        "flip_stripe_direction": {"name": "Flip direction after half a rotation"},
+        "mirror_stripe_direction": {"name": "Mirror stripe direction"},
         "stay_out_mowing_priority": {"name": "Mowing around stay-out zones"},
         "cutting_height": {
           "name": "Cutting height",

@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.103.0
+
+- Automower Maps can edit the width and direction of existing striping work areas, along with track shifting and other settings reported by supported firmware. The panel also shows the mower's lines per stripe when available.
+
 ## v0.102.0
 
 - Automower Maps shows the times the mower reports for the last completed cut, interrupted cut and scheduled start of a work area. Each row appears only when the firmware supplies a valid timestamp.

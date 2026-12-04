@@ -30,8 +30,11 @@ from .work_areas import (
     AREA_PATTERN_PRESETS,
     AREA_PRIORITIES,
     AREA_STAY_OUT_PRIORITIES,
+    AREA_STRIPING_BOOLEAN_SETTINGS,
     AREA_VISION_PROFILES,
     MAX_MOWING_OVERLAP,
+    STRIPE_WIDTH_MAX,
+    STRIPE_WIDTH_MIN,
 )
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -117,6 +120,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         vol.Exclusive("mowing_overlap", "mowing_change"): _bounded_integer(
             0, MAX_MOWING_OVERLAP
         ),
+        vol.Exclusive("stripe_width", "mowing_change"): _bounded_integer(
+            STRIPE_WIDTH_MIN, STRIPE_WIDTH_MAX
+        ),
         vol.Exclusive("stay_out_mowing_priority", "mowing_change"): vol.In(
             tuple(AREA_STAY_OUT_PRIORITIES.values())
         ),
@@ -130,7 +136,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         ),
         **{
             vol.Exclusive(key, "mowing_change"): cv.boolean
-            for key in sorted(AREA_ASSISTANCE_BOOLEAN_SETTINGS)
+            for key in sorted(
+                (*AREA_ASSISTANCE_BOOLEAN_SETTINGS, *AREA_STRIPING_BOOLEAN_SETTINGS)
+            )
         },
     }
     schemas = {

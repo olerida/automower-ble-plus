@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from custom_components.automower_ble_plus.features import I16, U32
+from custom_components.automower_ble_plus.features import I16, U16, U32
 from custom_components.automower_ble_plus.mapfiles import MapKind
 from custom_components.automower_ble_plus.schedule import ScheduleTask
 from custom_components.automower_ble_plus.transport import CommandRejected
@@ -160,6 +160,69 @@ async def test_systematic_area_controls_use_the_target_area_and_verified_readbac
         Command(5582, read - 1), identity + bytes([encoded])
     )
     client.command.assert_awaited_with(Command(5582, read), identity)
+
+
+@pytest.mark.asyncio
+async def test_striping_settings_are_read_and_written_only_for_a_striping_area():
+    client = AsyncMock()
+    identity = U32.pack(12)
+    availability = (Command(7462, 0), b"")
+    mission_type = (Command(5604, 13), identity)
+    width = (Command(7462, 20), identity)
+    setter = Command(7462, 19)
+    responses = {
+        (Command(5604, 20), b""): b"\x01",
+        mission_type: b"\x04",
+        availability: b"\x01",
+        width: U16.pack(1000),
+        (Command(7462, 18), identity): b"\x04",
+        (Command(7462, 17), identity): b"\x01",
+        (Command(7462, 6), identity): I16.pack(-123),
+    }
+
+    async def command(operation, payload=b""):
+        if operation == setter:
+            assert payload == identity + U16.pack(1450)
+            responses[width] = payload[4:]
+            return b""
+        if (operation, payload) not in responses:
+            raise CommandRejected(operation, 7)
+        return responses[operation, payload]
+
+    client.command.side_effect = command
+    result = await async_get_area_mowing_settings(client, 12, 0)
+    assert result["settings"] == {
+        "stripe_width": 1000,
+        "lines_per_stripe": 4,
+        "stripe_track_shift": True,
+        "orientation": -12.3,
+    }
+    assert set(result["editable"]) == {
+        "stripe_width",
+        "stripe_track_shift",
+        "orientation",
+    }
+    for value, expected, message in (
+        (99, 1000, "between 100 and 8000"),
+        (1450, 1100, "changed"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            await async_set_area_mowing_setting(
+                client, 12, 0, {"stripe_width": value}, expected_value=expected
+            )
+    await async_set_area_mowing_setting(
+        client, 12, 0, {"stripe_width": 1450}, expected_value=1000
+    )
+    assert [
+        call.args[1]
+        for call in client.command.await_args_list
+        if call.args[0] == setter
+    ] == [identity + U16.pack(1450)]
+    assert client.command.await_args.args == width
+    responses[mission_type] = b"\x02"
+    result = await async_get_area_mowing_settings(client, 12, 0)
+    assert not result["editable"]
+    assert not result["settings"]
 
 
 @pytest.mark.asyncio

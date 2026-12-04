@@ -422,6 +422,23 @@ set_work_area_mowing:
           step: 1
           mode: box
           unit_of_measurement: mm
+    stripe_width:
+      selector:
+        number:
+          min: 100
+          max: 8000
+          step: 1
+          mode: box
+          unit_of_measurement: mm
+    stripe_track_shift:
+      selector:
+        boolean:
+    flip_stripe_direction:
+      selector:
+        boolean:
+    mirror_stripe_direction:
+      selector:
+        boolean:
     stay_out_mowing_priority:
       selector:
         select:

@@ -1714,6 +1714,10 @@
         "fixed_boundary": {"name": "Límite fijo"},
         "raise_height_on_turn": {"name": "Elevar la altura de corte al girar"},
         "mowing_overlap": {"name": "Solapamiento de corte", "description": "Solapamiento entre pasadas contiguas en milímetros."},
+        "stripe_width": {"name": "Anchura de franja"},
+        "stripe_track_shift": {"name": "Desplazar las pasadas de las franjas"},
+        "flip_stripe_direction": {"name": "Invertir la dirección tras media rotación"},
+        "mirror_stripe_direction": {"name": "Reflejar la dirección de las franjas"},
         "stay_out_mowing_priority": {"name": "Corte alrededor de zonas de exclusión"},
         "cutting_height": {
           "name": "Altura de corte",

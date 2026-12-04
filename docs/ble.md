@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+Three bundled TIF profiles declare `StripingMissions` (7462) and identify striping as mission type 4. Automower Maps uses that family's availability read and verifies each exposed setting on the selected mission. The striping fields include a width of 100–8000 mm, direction in tenths of a degree and a reported line count from 1 to 40. The map editor applies these settings to existing striping missions. The known Automower 420 G3 profile lacks the striping family.
+
 Automower Maps reads the selected work area's last completion (5604:14, 139 TIF profiles), interruption (5604:36, 89), and scheduled start (5604:44, 14). The panel formats the clock fields from the mower's epoch seconds without applying the browser's time-zone offset. It omits missing and unset timestamps. The existing `get_work_area_status` action also exposes the raw timestamp values.
 
 The bundled TIF profiles describe per-area fixed boundary (5582:13/12), mowing overlap (5582:15/14, 0–100 mm), raising cut height on turns (5582:17/16), and stay-out edge mowing priority (5582:25/24). Each command takes a 32-bit mission ID. Home Assistant requires a successful read on a systematic work area, and map edits verify the selected mission and revision before writing. The 420 G3 profile lacks the systematic mission family. [Husqvarna systematic mowing guide](https://www.husqvarna.com/uk/support/what-is-systematic-mowing-ka-70248/)
