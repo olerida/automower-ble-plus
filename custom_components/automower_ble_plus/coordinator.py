@@ -342,6 +342,7 @@ from .work_areas import (
     async_get_work_areas,
     async_mission_ids,
     async_read_active_work_area,
+    async_read_work_area_history,
     async_read_work_area_progress,
     async_require_work_area_capacity,
     async_reset_work_area_progress,
@@ -3722,6 +3723,8 @@ class MowerCoordinator(DataUpdateCoordinator[MowerData]):
             )
             result["settings"][AREA_NAME] = name
             result["editable"].append(AREA_NAME)
+            if history := await async_read_work_area_history(self.client, mission_id):
+                result["history"] = history
             pattern = await async_work_area_start_pattern(self.client, mission_id)
             if (
                 pattern == "systematic"

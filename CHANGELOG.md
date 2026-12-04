@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.102.0
+
+- Automower Maps shows the times the mower reports for the last completed cut, interrupted cut and scheduled start of a work area. Each row appears only when the firmware supplies a valid timestamp.
+
 ## v0.101.0
 
 - Automower Maps exposes additional settings for compatible systematic work areas. Set a fixed boundary, mowing overlap, cutting-height adjustment on turns and when to mow around stay-out zones. The integration checks the selected area and verifies the stored value over Bluetooth.

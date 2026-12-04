@@ -5921,6 +5921,8 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             mission = U32.pack(20)
             mission_type = (Command(5604, 13), mission)
             mission_progress = (Command(5604, 15), mission)
+            mission_completed = (Command(5604, 14), mission)
+            mission_abandoned = (Command(5604, 36), mission)
             mission_enabled = (Command(5604, 31), mission)
             completion_override = (Command(4658, 9), U32.pack(0) + mission)
             client.values.update(
@@ -5928,6 +5930,8 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
                     mission_type: b"\x02",
                     mission_enabled: b"\0",
                     mission_progress: b"\x24",
+                    mission_completed: U32.pack(1800000000),
+                    mission_abandoned: U32.pack(0xFFFFFFFF),
                     completion_override: b"",
                 }
             )
@@ -6003,6 +6007,9 @@ async def test_home_assistant_loads_entry_and_unloads_platforms(tmp_path, monkey
             )
             assert settings_with_progress["can_mow_until_complete"]
             assert settings_with_progress["progress_percent"] == 36
+            assert settings_with_progress["history"] == {
+                "last_completed_epoch_seconds": 1800000000
+            }
             assert "can_reset_progress" not in settings_with_progress
             reset = {
                 **completion_request,

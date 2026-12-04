@@ -4,6 +4,7 @@ A Home Assistant integration for Husqvarna Automower robotic lawn mowers that su
 
 ## Highlights
 
+- **v0.102** · View the last completed cut, interruption and scheduled start recorded for a compatible work area.
 - **v0.101** · Edit mowing overlap, fixed boundary, turn height and stay-out edge mowing per systematic work area on supported firmware.
 - **v0.100** · Toggle fairway cutting, leaf mulching and dew removal on models that report these modes over Bluetooth.
 - **v0.99** · Check the signal strength Home Assistant receives from the mower's Bluetooth advertisements.

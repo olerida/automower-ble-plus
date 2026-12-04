@@ -43,6 +43,12 @@ const COPY = {
     mowSecondary: "Mow secondary area", startMowing: "Start mowing",
     mowDuration: "Mowing duration", hours: "hours",
     mowingProgress: "Mowing progress", progressUnavailable: "Mowing progress unavailable",
+    mowingHistory: "Times reported by the mower",
+    mowingHistoryLabels: {
+      last_completed_epoch_seconds: "Last completed cut",
+      last_abandoned_epoch_seconds: "Last interrupted cut",
+      last_scheduled_start_epoch_seconds: "Last scheduled start",
+    },
     resetProgress: "Reset progress", resetProgressDetail: "The next systematic cut in this area will start from zero.",
     progressReset: "Mowing progress reset.",
     noTransport: "No transport path to this area",
@@ -113,6 +119,12 @@ const COPY = {
     mowSecondary: "Segar área secundaria", startMowing: "Empezar a segar",
     mowDuration: "Duración del corte", hours: "horas",
     mowingProgress: "Progreso del corte", progressUnavailable: "Progreso del corte no disponible",
+    mowingHistory: "Horas registradas por el cortacésped",
+    mowingHistoryLabels: {
+      last_completed_epoch_seconds: "Último corte completado",
+      last_abandoned_epoch_seconds: "Último corte interrumpido",
+      last_scheduled_start_epoch_seconds: "Último arranque programado",
+    },
     resetProgress: "Reiniciar progreso", resetProgressDetail: "El próximo corte sistemático de esta área empezará desde cero.",
     progressReset: "Progreso del corte reiniciado.",
     noTransport: "El área no tiene camino de transporte",
@@ -423,6 +435,10 @@ class AutomowerMaps extends HTMLElement {
               <progress id="mowing-progress-bar" max="100" aria-labelledby="mowing-progress-label"></progress>
               <button type="button" id="reset-progress" data-text="resetProgress" hidden></button>
             </div>
+            <section id="mowing-history" aria-labelledby="mowing-history-title" hidden>
+              <h3 id="mowing-history-title" data-text="mowingHistory"></h3>
+              <dl id="mowing-history-values"></dl>
+            </section>
             <p id="mowing-empty" data-text="mowingEmpty" hidden></p>
             <div id="mowing-fields" hidden>
               <label><span data-text="mowingSetting"></span><select id="mowing-setting"></select></label>
@@ -1280,6 +1296,7 @@ class AutomowerMaps extends HTMLElement {
     this.mowingSnapshot = snapshot;
     ui["mowing-progress"].hidden = !Number.isInteger(snapshot.progress_percent);
     this._showMowingProgress(snapshot.progress_percent);
+    this._showMowingHistory(snapshot.history);
     ui["mowing-title"].textContent = `${this.copy.mowingSettings} · ${snapshot.name}`;
     const keys = snapshot.editable.includes("mowing_pattern_preset")
       ? snapshot.editable.filter(key => key !== "mowing_pattern") : snapshot.editable;
@@ -1298,6 +1315,24 @@ class AutomowerMaps extends HTMLElement {
     if (keys.includes(previousKey)) ui["mowing-setting"].value = previousKey;
     if (keys.length) this._renderMowingValue();
     else ui["mowing-value"].replaceChildren();
+  }
+
+  _showMowingHistory(history = {}) {
+    const rows = [];
+    const format = new Intl.DateTimeFormat(this._hass.language, {
+      dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
+    });
+    for (const [key, label] of Object.entries(this.copy.mowingHistoryLabels)) {
+      const seconds = history[key];
+      if (!Number.isInteger(seconds) || seconds <= 0 || seconds >= 0xffffffff) continue;
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const value = document.createElement("dd");
+      value.textContent = format.format(seconds * 1000);
+      rows.push(term, value);
+    }
+    this.ui["mowing-history-values"].replaceChildren(...rows);
+    this.ui["mowing-history"].hidden = !rows.length;
   }
 
   _showMowingProgress(value) {

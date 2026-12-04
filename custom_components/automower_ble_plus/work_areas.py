@@ -489,16 +489,28 @@ async def async_get_work_area_status(
     result.update(mission_id=area, name=name)
     if (progress := await async_read_work_area_progress(client, area)) is not None:
         result["progress_percent"] = progress
+    result.update(await async_read_work_area_history(client, area))
+    return result
+
+
+async def async_read_work_area_history(
+    client: AutomowerClient, mission_id: int
+) -> dict[str, int]:
+    """Read the recorded times reported for a single work area."""
+    identity = U32.pack(mission_id)
+    history = {}
     for key, reading in _WORK_AREA_STATUS.items():
         try:
             value = reading.decode(await client.command(reading.command, identity))
         except CommandRejected as err:
-            if err.unsupported:
+            if err.unsupported or err.result == ResponseResult.NOT_AVAILABLE:
                 continue
             raise
+        except ValueError:
+            continue
         if value not in (0, 0xFFFFFFFF):
-            result[key] = value
-    return result
+            history[key] = value
+    return history
 
 
 async def async_read_work_area_progress(
