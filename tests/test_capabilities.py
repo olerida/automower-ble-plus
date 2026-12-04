@@ -2035,6 +2035,77 @@ async def test_target_height_and_navigation_show_only_reported_telemetry(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("key", "family", "operation"),
+    [
+        ("fairway_cutting", 6044, 3),
+        ("leaf_mulching", 6410, 2),
+        ("dew_removal", 5634, 3),
+    ],
+)
+async def test_cutting_modes_require_availability_and_confirm_writes(
+    tmp_path, monkeypatch, key, family, operation
+):
+    hass = HomeAssistant(str(tmp_path))
+    entry = _entry()
+    entry.runtime_data = coordinator = MowerCoordinator(hass, entry)
+    client = coordinator.client = FakeAutomower420()
+    available = (Command(family, 1), b"")
+    getter = (Command(family, operation), b"")
+    setter = Command(family, operation + 1)
+    subscribed = (Command(family, 0), b"")
+    client.values.update({available: b"\x00", getter: b"\x00", subscribed: b""})
+    send = client.command
+    writes = []
+
+    async def command(command, payload=b""):
+        if command == setter:
+            writes.append(payload)
+            if len(writes) == 1:
+                client.values[getter] = payload
+            return b""
+        return await send(command, payload)
+
+    monkeypatch.setattr(client, "command", command)
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    try:
+        await coordinator._async_setup()
+        await coordinator.async_refresh()
+        entities = []
+        await switch.async_setup_entry(hass, entry, entities.extend)
+        await coordinator.async_refresh_optional()
+        assert not any(entity.key == key for entity in entities)
+        assert getter not in client.calls and subscribed not in client.calls
+
+        client.values[available] = b"\x01"
+        await coordinator.async_refresh_optional()
+        await coordinator.async_refresh()
+        setting = next(entity for entity in entities if entity.key == key)
+        assert not setting.is_on
+        assert client.calls.count(subscribed) == 1
+        await setting.async_turn_on()
+        assert setting.is_on
+        with pytest.raises(HomeAssistantError, match="did not confirm"):
+            await setting.async_turn_off()
+        assert setting.is_on
+
+        client.values[getter] = b"\x00"
+        coordinator._async_on_event(Event(family, 0, b"\x01"))
+        await coordinator._event_refresh_task
+        assert not setting.is_on
+
+        client.values[available] = b"\x00"
+        with pytest.raises(
+            HomeAssistantError, match="does not report this cutting mode"
+        ):
+            await setting.async_turn_on()
+        assert writes == [b"\x01", b"\x00"]
+    finally:
+        await coordinator.async_shutdown()
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("supports_threshold", [False, True])
 async def test_frost_threshold_requires_firmware_support_and_confirms_writes(
     tmp_path, monkeypatch, supports_threshold

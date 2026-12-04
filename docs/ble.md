@@ -57,6 +57,8 @@ The APK contains 166 TIF files for firmware variants. An operation name in a TIF
 
 The implemented entries identify code and static evidence. Physical mower verification is recorded by model and firmware when results are available.
 
+REA identified a `FairwayCutting` data class in the app (`ev_520998623dc141bc497d33404270c6a67c37e3a9b2f67f313983b3a7477b2341`). The bundled TIF profiles declare Boolean availability and enable controls for FairwayCutting (6044, 28 profiles), LeafMulcher (6410, three profiles) and DewRemover (5634, one profile). Home Assistant uses the synchronous enable control, confirms each write with a read and refreshes on the one-byte enabled-state notification. The known Automower 420 G3 profile lacks these families.
+
 All 166 TIF profiles declare `SystemPower.GetPowerMode` (4674:1). The six power states cover startup, active, standby, shutdown and the two transitions. Some profiles include a seventh enum constant that counts the available states. Home Assistant accepts only the six states and refreshes the diagnostic sensor during periodic Bluetooth reads. The known Automower 420 G3 profile declares this getter.
 
 Charging station search now uses `FollowWire.GetNumberOfGuides` (4706:14) to limit the guide slots it probes. On a physical 420, the firmware returned values for a third search slot even though the installation exposed two guide corridors. Home Assistant uses the reported guide count alongside the availability reading for each search method. On firmware without a guide count, it uses the per-method availability readings. [Husqvarna Automower operator's manual, charging station search](https://www.husqvarna.com/hbd/tdrdownload/v2/pub000091122/doc000217817/OM/pQKSkezea5LfPWtSyTgai2IrTjM#page=28)

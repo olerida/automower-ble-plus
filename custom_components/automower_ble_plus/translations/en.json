@@ -593,6 +593,15 @@
       }
     },
     "switch": {
+      "fairway_cutting": {
+        "name": "Fairway cutting"
+      },
+      "leaf_mulching": {
+        "name": "Leaf mulching"
+      },
+      "dew_removal": {
+        "name": "Dew removal"
+      },
       "mower_firmware_auto_install": {
         "name": "Automatically install mower firmware"
       },

@@ -593,6 +593,15 @@
       }
     },
     "switch": {
+      "fairway_cutting": {
+        "name": "Corte de calles de golf"
+      },
+      "leaf_mulching": {
+        "name": "Triturado de hojas"
+      },
+      "dew_removal": {
+        "name": "Eliminación de rocío"
+      },
       "mower_firmware_auto_install": {
         "name": "Instalar automáticamente el firmware del cortacésped"
       },

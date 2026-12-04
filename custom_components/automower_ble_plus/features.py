@@ -57,6 +57,7 @@ POWER_MODE_OPTIONS = (
     "shutting_down",
 )
 FROST_SETTING_KEYS = frozenset({"frost_guard", "frost_guard_temperature"})
+CUTTING_MODE_KEYS = frozenset({"fairway_cutting", "leaf_mulching", "dew_removal"})
 
 ACCESSORY_SETTINGS_EVENTS = {
     4722: (
@@ -69,8 +70,11 @@ ACCESSORY_SETTINGS_EVENTS = {
     4728: (Command(4728, 3), frozenset({"ultrasonic"}), (2,)),
     4732: (Command(4732, 6), frozenset({"gps_assisted_navigation"}), (2,)),
     5370: (Command(5370, 9), FROST_SETTING_KEYS, (2,)),
+    5634: (Command(5634, 0), frozenset({"dew_removal"}), (1,)),
     5926: (Command(5926, 5), frozenset({"flexifence"}), (2,)),
+    6044: (Command(6044, 0), frozenset({"fairway_cutting"}), (1,)),
     6050: (Command(6050, 5), frozenset({"flexifence"}), (2,)),
+    6410: (Command(6410, 0), frozenset({"leaf_mulching"}), (1,)),
 }
 
 
@@ -276,6 +280,9 @@ _SETTINGS = (
         (_variant(5926, 2, 3, available=0), _variant(6050, 2, 3, available=0)),
     ),
     Setting("edge_cut", (_variant(6690, 2, 1, available=3),)),
+    Setting("fairway_cutting", (_variant(6044, 3, 4, available=1),)),
+    Setting("leaf_mulching", (_variant(6410, 2, 3, available=1),)),
+    Setting("dew_removal", (_variant(5634, 3, 4, available=1),)),
     Setting("boundary_edge_detection", (_variant(7414, 5, 4, available=2),)),
     Setting("vision_positioning", (_variant(6170, 15, 16, available=14),)),
     Setting("epos_wire_assistance", (_variant(6170, 8, 9, available=7),)),

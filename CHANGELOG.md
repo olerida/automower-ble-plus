@@ -1,5 +1,9 @@
 # Automower BLE Plus changelog
 
+## v0.100.0
+
+- Compatible mowers expose switches for **Fairway cutting**, **Leaf mulching** and **Dew removal**. Home Assistant checks each mode's availability, verifies the saved setting and refreshes the switch when the mower sends a Bluetooth notification.
+
 ## v0.99.0
 
 - The optional **Bluetooth signal strength** sensor shows the mower's advertisement signal in dBm from a connectable Home Assistant scanner. It reads the shared Bluetooth cache and works independently of the mower's control connection.
